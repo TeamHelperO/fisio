@@ -49,7 +49,7 @@ body.booking-page { background: var(--bg); min-height: 100vh; }
 .pt-ex { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
 .pt-ex summary { display: flex; gap: 10px; align-items: center; cursor: pointer; list-style: none; }
 .pt-ex summary::-webkit-details-marker { display: none; }
-.pt-exn { width: 26px; height: 26px; border-radius: 50%; background: var(--primary-50); color: var(--primary); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
+.pt-exn { width: 26px; height: 26px; border-radius: 50%; background: var(--primary-50); color: var(--primary-text); display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
 .pt-exbody { padding-top: 10px; font-size: 14px; line-height: 1.5; }
 .pt-exbody img { max-width: 100%; max-height: 260px; border-radius: 8px; display: block; margin: 0 auto 8px; background: #fff; }
 .pt-exbody ol { padding-left: 20px; margin: 6px 0; }

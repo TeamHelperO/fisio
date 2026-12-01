@@ -215,7 +215,7 @@ export async function recordTab(body, p, type) {
 
 export function painSeries(evols) {
   const pts = [...evols].sort((a, b) => (a.seq || 0) - (b.seq || 0)).map((e) => ({ label: `S${e.seq}`, ini: e.data.dor_inicio, fim: e.data.dor_fim }));
-  return [pts, [{ key: 'ini', label: 'Dor no início da sessão', color: '#ff9f5a' }, { key: 'fim', label: 'Dor ao final da sessão', color: '#06D6A0', dash: '5 4' }]];
+  return [pts, [{ key: 'ini', label: 'Dor no início da sessão', color: '#e0662a' }, { key: 'fim', label: 'Dor ao final da sessão', color: '#06D6A0', dash: '5 4' }]];
 }
 
 export async function evolutionsTab(body, p) {
