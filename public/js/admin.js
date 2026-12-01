@@ -53,7 +53,7 @@ function loginScreen() {
   } }, h('div', null, h('h2', null, 'Administração'), h('p', null, 'Entre com a sua conta de administrador da plataforma.')),
   h('label', { class: 'field' }, h('span', null, 'E-mail'), email), h('label', { class: 'field' }, h('span', null, 'Senha'), pw), btn,
   h('p', { class: 'auth-switch', style: { marginTop: '10px' } }, h('a', { href: '#/esqueci-senha', onclick: (e) => { e.preventDefault(); forgotScreen(email.value); } }, 'Esqueci minha senha')),
-  h('p', { class: 'auth-switch' }, h('a', { href: '/' }, '← Ir para o sistema das clínicas'))));
+  h('p', { class: 'auth-switch' }, h('a', { href: '/app' }, '← Ir para o sistema das clínicas'))));
   setTimeout(() => email.focus(), 50);
 }
 // segunda etapa: código do app autenticador (ou código de recuperação)

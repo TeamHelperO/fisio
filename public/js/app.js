@@ -122,7 +122,8 @@ function demoLogin(enter) {
     h('small', null, 'Todos os dados são fictícios e ficam salvos só neste navegador. Senha dos três perfis: demo1234.'));
 }
 
-const TRIAL_DAYS = 7;
+let TRIAL_DAYS = 7; // atualizado com o valor configurado no /admin
+fetch('/api/public/plan').then((r) => r.json()).then((p) => { if (p.trial_days) TRIAL_DAYS = p.trial_days; }).catch(() => {});
 function signupScreen() {
   const f = {
     clinic_name: h('input', { class: 'input', required: true, placeholder: 'Ex.: Clínica Movimento ou seu nome' }),

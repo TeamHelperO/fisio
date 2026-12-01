@@ -1,9 +1,9 @@
 // Service worker da Fision (PWA).
 // Guarda apenas a "casca" do aplicativo (HTML, CSS, JS e ícones) para abrir rápido e funcionar como app instalado.
 // Dados de pacientes e respostas da API NUNCA são guardados no aparelho (/api/* passa direto pela rede).
-const VERSION = 'fisio-v21';
+const VERSION = 'fisio-v22';
 const SHELL = [
-  '/', '/index.html', '/css/app.css', '/favicon.svg', '/img/fision-mark.svg', '/img/fision-logo.svg', '/fonts/inter-latin-var.woff2', '/manifest.webmanifest',
+  '/app', '/app.html', '/css/app.css', '/favicon.svg', '/img/fision-mark.svg', '/img/fision-logo.svg', '/fonts/inter-latin-var.woff2', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png',
   '/js/app.js', '/js/api.js', '/js/ui.js', '/js/state.js', '/js/charts.js', '/js/schemas.js', '/js/pwa.js',
   '/js/pages/dashboard.js', '/js/pages/patients.js', '/js/pages/records.js', '/js/pages/agenda.js',
@@ -36,13 +36,14 @@ self.addEventListener('fetch', (event) => {
       const res = await fetch(req);
       if (res.ok && res.type === 'basic') {
         const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req.mode === 'navigate' && url.pathname === '/' ? '/' : req, copy)).catch(() => {});
+        caches.open(VERSION).then((c) => c.put(req.mode === 'navigate' && (url.pathname === '/app' || url.pathname === '/app/') ? '/app' : req, copy)).catch(() => {});
       }
       return res;
     } catch (err) {
       const cached = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
       if (cached) return cached;
-      if (req.mode === 'navigate') return (await caches.match('/')) || (await caches.match('/index.html')) || Response.error();
+      if (req.mode === 'navigate' && !url.pathname.startsWith('/app')) { const page = await caches.match(req, { ignoreSearch: true }); if (page) return page; }
+      if (req.mode === 'navigate') return (await caches.match('/app')) || (await caches.match('/app.html')) || Response.error();
       throw err;
     }
   })());

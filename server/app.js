@@ -315,7 +315,7 @@ route('POST', '/api/password/forgot', async (ctx) => {
     await sql.unsafe('DELETE FROM saas.password_resets WHERE clinic_id=$1 AND user_id=$2', [clinic.id, user.id]); // só o link mais recente vale
     await sql.unsafe('INSERT INTO saas.password_resets(token_hash, clinic_id, user_id, email, expires_at, ip) VALUES ($1,$2,$3,$4,$5,$6)',
       [sha(token), clinic.id, user.id, email, Date.now() + RESET_TTL_MIN * 60e3, ctx.ip]);
-    const url = `${APP_URL}/#/redefinir-senha?t=${token}`;
+    const url = `${APP_URL}/app#/redefinir-senha?t=${token}`;
     try {
       await notify.sendTemplate('esqueci_senha', { to: email, clinicId: clinic.id, url, vars: { nome: user.name, clinica: clinic.name, validade: `${RESET_TTL_MIN / 60} hora` } });
       await withClinic(clinic, () => { ctx.user = null; return audit(ctx, 'pediu_nova_senha', 'user', user.id, null, { ip: ctx.ip }); });
@@ -384,7 +384,7 @@ async function sendVerification(clinic, user, { invitedBy = null } = {}) {
   await db.unsafe('DELETE FROM saas.email_verifications WHERE clinic_id=$1 AND user_id=$2', [clinic.id, user.id]); // só o link mais recente vale
   await db.unsafe('INSERT INTO saas.email_verifications(token_hash, clinic_id, user_id, email, expires_at) VALUES ($1,$2,$3,$4,$5)',
     [sha(token), clinic.id, user.id, user.email, Date.now() + VERIFY_TTL_H * 3600e3]);
-  const url = `${APP_URL}/#/confirmar-email?t=${token}`;
+  const url = `${APP_URL}/app#/confirmar-email?t=${token}`;
   try {
     const vars = { nome: user.name, clinica: clinic.name, validade: `${VERIFY_TTL_H} horas`, convidado_por: invitedBy || '' };
     await notify.sendTemplate(invitedBy ? 'convite_usuario' : 'confirmar_email', { to: user.email, clinicId: clinic.id, url, vars });
@@ -453,6 +453,10 @@ route('PUT', '/api/me/marketing', async (ctx) => {
   await audit(ctx, ctx.body.opt_in ? 'aceitou_marketing' : 'recusou_marketing', 'user', ctx.user.id);
   return { opt_in: !!ctx.body.opt_in };
 }, { always: true });
+// Dados públicos do plano para a landing page (valores configurados no /admin)
+route('GET', '/api/public/plan', async () => {
+  return { trial_days: trialDays(), price: mp.price() || null, support_email: config.get('SUPPORT_EMAIL') || null };
+}, { public: true });
 // Link de descadastro incluído nos e-mails de marketing (sem login; o token é uma assinatura do e-mail)
 route('GET', '/api/unsubscribe', async (ctx) => {
   const email = String(ctx.query.get('e') || '').trim().toLowerCase();
@@ -1504,7 +1508,7 @@ route('POST', '/api/public/booking/:slug', async (ctx) => {
     await bookingMail('agendamento_recebido', email, clinic, vars);
     // avisa os administradores da clínica e o profissional escolhido
     const staff = await withClinic(clinic, () => q.all("SELECT name, email FROM users WHERE active=1 AND (role='admin' OR id=?)", out.prof.id));
-    for (const s of staff) await bookingMail('agendamento_novo_pedido', s.email, clinic, { ...vars, nome: s.name, paciente: name, telefone: phone }, `${APP_URL}/#/agenda`);
+    for (const s of staff) await bookingMail('agendamento_novo_pedido', s.email, clinic, { ...vars, nome: s.name, paciente: name, telefone: phone }, `${APP_URL}/app#/agenda`);
   }
   return { ok: true, status: out.status };
 }, { public: true });
@@ -1745,7 +1749,7 @@ route('POST', '/api/public/sign/:token', async (ctx) => {
   });
   if (out.staff) {
     try {
-      await notify.sendTemplate('assinatura_concluida', { to: out.staff.email, clinicId: clinic.id, url: `${APP_URL}/#/pacientes/${out.s.patient_id}/lgpd`,
+      await notify.sendTemplate('assinatura_concluida', { to: out.staff.email, clinicId: clinic.id, url: `${APP_URL}/app#/pacientes/${out.s.patient_id}/lgpd`,
         vars: { nome: out.staff.name, paciente: out.patient, documento: out.s.title, data: `${fmtDay(out.when)} às ${out.when.slice(11, 16)}` } });
     } catch (e) { console.error('Assinatura: aviso à clínica não enviado', e.message); }
   }
@@ -1770,8 +1774,8 @@ route('POST', '/api/billing/checkout', async (ctx) => {
     'line_items[0][price]': stripe.priceId(), 'line_items[0][quantity]': '1',
     'subscription_data[metadata][clinic_id]': String(c.id), 'metadata[clinic_id]': String(c.id),
     allow_promotion_codes: 'true',
-    success_url: `${APP_URL}/#/configuracoes/assinatura?status=ok`,
-    cancel_url: `${APP_URL}/#/configuracoes/assinatura?status=cancelado`,
+    success_url: `${APP_URL}/app#/configuracoes/assinatura?status=ok`,
+    cancel_url: `${APP_URL}/app#/configuracoes/assinatura?status=cancelado`,
   });
   await audit(ctx, 'iniciou_assinatura', 'clinic', c.id);
   return { url: session.url };
@@ -1780,7 +1784,7 @@ route('POST', '/api/billing/portal', async (ctx) => {
   requireRole(ctx.user, ['admin']);
   if (!stripe.enabled()) throw new HttpError(503, 'A cobrança ainda não foi configurada na plataforma.');
   if (!ctx.clinic.stripe_customer_id) throw new HttpError(400, 'A clínica ainda não tem assinatura.');
-  const s = await stripe.request('POST', '/v1/billing_portal/sessions', { customer: ctx.clinic.stripe_customer_id, return_url: `${APP_URL}/#/configuracoes/assinatura` });
+  const s = await stripe.request('POST', '/v1/billing_portal/sessions', { customer: ctx.clinic.stripe_customer_id, return_url: `${APP_URL}/app#/configuracoes/assinatura` });
   return { url: s.url };
 }, { always: true });
 
@@ -1837,7 +1841,7 @@ route('POST', '/api/billing/mp/checkout', async (ctx) => {
     external_reference: String(c.id),
     payer_email: email,
     auto_recurring: { frequency: 1, frequency_type: 'months', transaction_amount: mp.price(), currency_id: 'BRL' },
-    back_url: `${APP_URL}/#/configuracoes/assinatura?status=ok`,
+    back_url: `${APP_URL}/app#/configuracoes/assinatura?status=ok`,
     status: 'pending',
   });
   if (!pre.id || !pre.init_point) throw new HttpError(502, 'Resposta inesperada do Mercado Pago. Tente novamente.');
@@ -2099,7 +2103,7 @@ route('POST', '/api/public/portal-signup/:code', async (ctx) => {
       await audit(ctx, 'paciente_se_cadastrou', 'patient', p.id, p.id, { pelo: 'link de cadastro' });
       const staff = await q.all("SELECT name, email FROM users WHERE role='admin' AND active=1");
       for (const u of staff) {
-        await notify.sendTemplate('portal_novo_cadastro', { to: u.email, clinicId: clinic.id, url: `${APP_URL}/#/pacientes/${p.id}`, ref: `pacsignup-${clinic.id}-${p.id}-${u.email}`,
+        await notify.sendTemplate('portal_novo_cadastro', { to: u.email, clinicId: clinic.id, url: `${APP_URL}/app#/pacientes/${p.id}`, ref: `pacsignup-${clinic.id}-${p.id}-${u.email}`,
           vars: { nome: u.name, paciente: name, telefone: phone } }).catch(() => {});
       }
     }
@@ -2368,7 +2372,7 @@ route('POST', '/api/recebimentos/mp/connect', async (ctx) => {
 });
 // volta do Mercado Pago depois que a clínica autoriza
 route('GET', '/api/mp/oauth/callback', async (ctx) => {
-  const back = (r) => ({ __redirect: `${APP_URL}/#/configuracoes/recebimentos?mp=${r}` });
+  const back = (r) => ({ __redirect: `${APP_URL}/app#/configuracoes/recebimentos?mp=${r}` });
   const state = String(ctx.query.get('state') || ''); const code = String(ctx.query.get('code') || '');
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(state)) return back('erro');
   const st = (await sql.unsafe('DELETE FROM saas.mp_oauth_states WHERE state_hash=$1 RETURNING *', [sha(state)]))[0];
@@ -2494,7 +2498,7 @@ async function registerMpPayment(clinic, p) {
     const staff = c.created_by ? await q.all('SELECT name, email FROM users WHERE id=? AND active=1', c.created_by) : [];
     const to = staff.length ? staff : await q.all("SELECT name, email FROM users WHERE role='admin' AND active=1");
     for (const u of to) {
-      await notify.sendTemplate('pagamento_recebido', { to: u.email, clinicId: clinic.id, ref: `mp-${p.id}-${u.email}`, url: `${APP_URL}/#/financeiro`,
+      await notify.sendTemplate('pagamento_recebido', { to: u.email, clinicId: clinic.id, ref: `mp-${p.id}-${u.email}`, url: `${APP_URL}/app#/financeiro`,
         vars: { nome: u.name, paciente: pat?.name || '', descricao: c.description, valor: brl(c.amount), forma: LABEL_METHOD[MP_METHOD(p)] } }).catch(() => {});
     }
   } catch (e) { console.error('Pagamento recebido: aviso não enviado', e.message); }

@@ -21,7 +21,7 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
     let sent = 0; let failed = 0;
     for (const a of await admins(clinic)) {
       try {
-        const r = await sendTemplate(key, { to: a.email, clinicId: clinic.id, ref: `${ref}|${a.email}`, url: `${APP_URL}/#/${path}`,
+        const r = await sendTemplate(key, { to: a.email, clinicId: clinic.id, ref: `${ref}|${a.email}`, url: `${APP_URL}/app#/${path}`,
           vars: { nome: a.name, clinica: clinic.name, ...vars } });
         if (r.sent) sent++;
       } catch (e) { failed++; console.error(`E-mail "${key}" para a clínica ${clinic.id} falhou:`, e.message); }

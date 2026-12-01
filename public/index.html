@@ -3,21 +3,284 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
+  <title>Fision — Gestão para fisioterapeutas | Agenda, prontuário, financeiro e WhatsApp</title>
+  <meta name="description" content="Sistema de gestão para fisioterapeutas e clínicas: agenda, prontuário eletrônico, financeiro, lembretes automáticos no WhatsApp, Pix, portal do paciente e assinatura digital. Teste grátis.">
   <meta name="theme-color" content="#041210">
-  <title>Fision — Gestão para fisioterapeutas</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Fision">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="Prontuário eletrônico, agenda e financeiro para clínicas de fisioterapia.">
-  <link rel="stylesheet" href="/css/app.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Fision — Gestão para fisioterapeutas">
+  <meta property="og:description" content="Organização, produtividade e evolução clínica para fisioterapeutas. Agenda, prontuário, financeiro, WhatsApp e Pix em um só lugar.">
+  <meta property="og:image" content="/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="preload" href="/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/landing.css">
+  <script src="/js/landing.js" defer></script>
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/js/app.js"></script>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<!-- ============ Topo ============ -->
+<header class="nav" id="topo">
+  <div class="wrap nav-in">
+    <a href="/" class="nav-logo" aria-label="Fision — início"><img src="/img/fision-logo.svg" alt="fision." width="107" height="36"></a>
+    <nav class="nav-links" aria-label="Seções">
+      <a href="#recursos">Recursos</a>
+      <a href="#whatsapp">WhatsApp</a>
+      <a href="#como-funciona">Como funciona</a>
+      <a href="#precos">Preços</a>
+      <a href="#duvidas">Dúvidas</a>
+      <a href="/app" class="only-sm">Entrar no sistema</a>
+    </nav>
+    <div class="nav-cta">
+      <a href="/app" class="btn btn-ghost">Entrar</a>
+      <a href="/app#/criar-conta" class="btn btn-primary">Teste grátis</a>
+      <button class="nav-toggle" type="button" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="conteudo">
+<!-- ============ Hero ============ -->
+<section class="hero">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <span class="eyebrow"><i class="dot"></i> Gestão para fisioterapeutas</span>
+      <h1>Organização, produtividade e evolução clínica <em>para fisioterapeutas.</em></h1>
+      <p class="lead">Agenda, prontuário eletrônico, financeiro, lembretes no WhatsApp e Pix — tudo em um só lugar, no computador e no celular. Menos tempo com papel e planilha, mais tempo com seus pacientes.</p>
+      <div class="hero-actions">
+        <a href="/app#/criar-conta" class="btn btn-primary btn-lg">Começar teste grátis <span class="js-trial-label"></span></a>
+        <a href="#recursos" class="btn btn-outline btn-lg">Ver recursos</a>
+      </div>
+      <ul class="trust">
+        <li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Sem cartão de crédito</li>
+        <li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Dados protegidos (LGPD)</li>
+        <li><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Cancele quando quiser</li>
+      </ul>
+    </div>
+
+    <!-- prévia do sistema (ilustração em HTML) -->
+    <div class="hero-shot" aria-hidden="true">
+      <div class="browser">
+        <div class="browser-bar"><i></i><i></i><i></i><span>fision · Visão geral</span></div>
+        <div class="app-mock">
+          <aside class="mock-side">
+            <img src="/img/fision-logo.svg" alt="" width="70" height="24">
+            <b class="on">Agenda</b><b>Pacientes</b><b>Prontuário</b><b>Financeiro</b><b>Relatórios</b>
+          </aside>
+          <div class="mock-main">
+            <div class="mock-title">Hoje, terça-feira</div>
+            <div class="mock-kpis">
+              <div><small>Consultas hoje</small><strong>8</strong></div>
+              <div><small>Confirmadas</small><strong class="g">7</strong></div>
+              <div><small>Recebido hoje</small><strong>R$ 1.050</strong></div>
+            </div>
+            <div class="mock-list">
+              <div><span class="t">08:00</span><span class="n">Renan Oliveira<small>Reabilitação de joelho</small></span><span class="tag ok">Confirmado</span></div>
+              <div><span class="t">09:00</span><span class="n">Mariana Gomes<small>Pós-operatório de ombro</small></span><span class="tag ok">Confirmado</span></div>
+              <div class="cur"><span class="t">10:00</span><span class="n">Lucas Ferreira<small>Lombalgia</small></span><span class="tag now">Em atendimento</span></div>
+              <div><span class="t">11:00</span><span class="n">Juliana Castro<small>Fortalecimento</small></span><span class="tag">Agendado</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="float f1"><span class="wa">✓✓</span><div><b>Paciente confirmou</b><small>Respondeu "SIM" no WhatsApp</small></div></div>
+      <div class="float f2"><span class="pix">PIX</span><div><b>R$ 150,00 recebido</b><small>Pagamento aprovado na hora</small></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Benefícios rápidos ============ -->
+<section class="strip">
+  <div class="wrap strip-grid">
+    <div><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z"/></svg><span><b>Menos faltas</b> com lembretes e confirmação automática no WhatsApp</span></div>
+    <div><svg viewBox="0 0 24 24"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4z"/></svg><span><b>Receba antes</b> com link de pagamento Pix e baixa automática</span></div>
+    <div><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span><b>Prontuário seguro</b>, criptografado e com registro de alterações</span></div>
+  </div>
+</section>
+
+<!-- ============ Recursos ============ -->
+<section class="section" id="recursos">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Recursos</span>
+      <h2>Tudo o que a rotina de um fisioterapeuta precisa</h2>
+      <p>Do primeiro contato à alta: um sistema feito para a realidade de consultórios e clínicas de fisioterapia.</p>
+    </div>
+    <div class="features">
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></div><h3>Agenda inteligente</h3><p>Visão por dia, semana e mês, por profissional. Sessões recorrentes, aviso de conflito de horário e situação de cada atendimento.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm0 2v2h6V4zM7 11h10M7 15h10M7 19h6"/></svg></div><h3>Prontuário eletrônico</h3><p>Anamnese, avaliação, plano de tratamento e evolução das sessões, com escala de dor e histórico de versões.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z"/></svg></div><h3>Lembretes no WhatsApp</h3><p>Mensagens automáticas 48h, 24h, 3h e 1h antes. O paciente responde SIM ou NÃO e a agenda se atualiza sozinha.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4z"/></svg></div><h3>Pix e link de pagamento</h3><p>Cobre o sinal ou o valor total na hora de agendar. O paciente paga com Pix e o lançamento fica pago com recibo.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-1 .7-3-2-3 2-3-2-3 2-3-2zM8 8h8M8 12h8M8 16h5"/></svg></div><h3>Financeiro e recibos</h3><p>Recebimentos, pendências, pacotes de sessões e recibos prontos, inclusive com dados para o Carnê-Leão.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.7 0-8 1.3-8 4v3h8v-3c0-1.1.4-2.1 1.2-3A11 11 0 0 0 8 13zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z"/></svg></div><h3>Portal do paciente</h3><p>O paciente vê consultas, confirma presença, acompanha exercícios em casa, registra o diário de dor e paga pelo celular.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div><h3>Assinatura digital</h3><p>Termos de consentimento e documentos assinados pelo celular, com registro de data, hora e código de verificação.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div><h3>Programas de exercícios</h3><p>Biblioteca de exercícios com passo a passo para montar programas personalizados que o paciente segue em casa.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M23 6l-9.5 9.5-5-5L1 18M17 6h6v6"/></svg></div><h3>Relatórios e evolução</h3><p>Atendimentos, faltas, faturamento e gráficos de evolução da dor para acompanhar resultados de verdade.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WhatsApp ============ -->
+<section class="section split" id="whatsapp">
+  <div class="wrap split-grid">
+    <div class="split-copy">
+      <span class="kicker">Lembretes e confirmação</span>
+      <h2>O paciente confirma pelo WhatsApp. Sua agenda se atualiza sozinha.</h2>
+      <p>Conecte o WhatsApp da clínica escaneando um QR Code. A Fision envia os lembretes nos horários que você escolher e entende as respostas do paciente.</p>
+      <ul class="checks">
+        <li><b>48h, 24h, 3h e 1h antes</b> — você liga só os que quiser</li>
+        <li><b>Respondeu SIM:</b> consulta marcada como confirmada</li>
+        <li><b>Respondeu NÃO:</b> horário liberado na agenda</li>
+        <li>Mensagens personalizáveis com o nome do paciente, data e endereço</li>
+      </ul>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="phone-top"><span class="av">CL</span><div><b>Sua clínica</b><small>online</small></div></div>
+      <div class="chat">
+        <div class="msg in">Olá, Ana! Sua consulta na <b>Clínica Movimento</b> é amanhã, 12/03, às 09:00.<br><br>Responda <b>SIM</b> para confirmar ou <b>NÃO</b> para desmarcar.<small>18:02</small></div>
+        <div class="msg out">SIM<small>18:05 ✓✓</small></div>
+        <div class="msg in">Presença confirmada! Até 12/03 às 09:00. 😊<small>18:05</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Pix ============ -->
+<section class="section split alt">
+  <div class="wrap split-grid rev">
+    <div class="split-copy">
+      <span class="kicker">Pagamentos</span>
+      <h2>Receba o sinal no agendamento, com Pix.</h2>
+      <p>Na hora de marcar, escolha: já pago, sinal ou pagar depois do atendimento. Envie o link de pagamento pelo WhatsApp e o paciente paga com Pix numa página com a cara da sua clínica.</p>
+      <ul class="checks">
+        <li>QR Code e Pix copia e cola gerados na hora</li>
+        <li>Baixa automática no financeiro, com recibo</li>
+        <li>O dinheiro cai direto na conta Mercado Pago da clínica</li>
+      </ul>
+    </div>
+    <div class="paycard" aria-hidden="true">
+      <div class="pay-head"><img src="/img/fision-mark.svg" alt="" width="30" height="30"><div><b>Clínica Movimento</b><small>Pagamento de Ana</small></div></div>
+      <div class="pay-amount"><small>Sessão de fisioterapia — 12/03</small><strong>R$ 150,00</strong></div>
+      <div class="pay-qr js-qr"></div>
+      <div class="pay-btn">Copiar código Pix</div>
+      <div class="pay-ok"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Pagamento aprovado!</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Como funciona ============ -->
+<section class="section" id="como-funciona">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Como funciona</span>
+      <h2>Comece hoje, em poucos minutos</h2>
+      <p>Não precisa instalar nada. Funciona no navegador do computador e pode ser adicionado à tela inicial do celular como um aplicativo.</p>
+    </div>
+    <ol class="steps">
+      <li><span>1</span><h3>Crie sua conta</h3><p>Cadastro rápido, sem cartão de crédito. Você já começa o teste grátis.</p></li>
+      <li><span>2</span><h3>Cadastre pacientes e a agenda</h3><p>Cadastre seus pacientes, horários e valores. Um tutorial mostra cada tela no primeiro acesso.</p></li>
+      <li><span>3</span><h3>Conecte WhatsApp e Pix</h3><p>Ative os lembretes automáticos e os recebimentos para ganhar tempo todos os dias.</p></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ Segurança ============ -->
+<section class="security">
+  <div class="wrap sec-grid">
+    <div>
+      <span class="kicker light">Segurança e LGPD</span>
+      <h2>Dados de saúde tratados com o cuidado que exigem</h2>
+      <p>Prontuário é dado sensível. Por isso a Fision foi construída com segurança desde o início.</p>
+    </div>
+    <ul class="sec-list">
+      <li><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span><b>Registros clínicos criptografados</b> e dados de cada clínica isolados</span></li>
+      <li><svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.7 0-8 1.3-8 4v3h8v-3c0-1.1.4-2.1 1.2-3A11 11 0 0 0 8 13zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z"/></svg><span><b>Acesso por perfil</b>: administrador, fisioterapeuta e recepção</span></li>
+      <li><svg viewBox="0 0 24 24"><path d="M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2"/></svg><span><b>Registro de alterações</b> e histórico de versões do prontuário</span></li>
+      <li><svg viewBox="0 0 24 24"><path d="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm0 2v2h6V4zM7 11h10M7 15h10M7 19h6"/></svg><span><b>Termo de consentimento LGPD</b> com registro de aceite e exportação de dados</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ Preços ============ -->
+<section class="section" id="precos">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Preços</span>
+      <h2>Um plano completo, sem surpresas</h2>
+      <p>Todos os recursos liberados. Teste grátis e assine só se fizer sentido para você.</p>
+    </div>
+    <div class="price-card">
+      <div class="price-top">
+        <h3>Plano Fision</h3>
+        <div class="price"><span class="js-price">Teste grátis</span><small class="js-price-per"></small></div>
+        <p class="js-trial-text">Comece com o período de teste grátis, sem cartão de crédito.</p>
+        <a href="/app#/criar-conta" class="btn btn-primary btn-lg btn-block">Começar teste grátis</a>
+      </div>
+      <ul class="checks two">
+        <li>Agenda e prontuário completos</li>
+        <li>Lembretes no WhatsApp</li>
+        <li>Pix e link de pagamento</li>
+        <li>Financeiro e recibos</li>
+        <li>Portal do paciente</li>
+        <li>Assinatura digital de documentos</li>
+        <li>Programas de exercícios</li>
+        <li>Agendamento online</li>
+        <li>Equipe com permissões por perfil</li>
+        <li>Relatórios e gráficos de evolução</li>
+      </ul>
+      <p class="price-note">Pagamentos recebidos pelo app têm a tarifa do Mercado Pago. Cancele quando quiser — seus dados continuam disponíveis para consulta e exportação.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Dúvidas ============ -->
+<section class="section faq-sec" id="duvidas">
+  <div class="wrap narrow">
+    <div class="section-head">
+      <span class="kicker">Dúvidas</span>
+      <h2>Perguntas frequentes</h2>
+    </div>
+    <div class="faq">
+      <details><summary>Preciso instalar algum programa?</summary><p>Não. A Fision funciona no navegador (Chrome, Edge, Safari) do computador, tablet ou celular. No celular, você pode adicionar à tela inicial e usar como um aplicativo.</p></details>
+      <details><summary>Preciso de cartão de crédito para testar?</summary><p>Não. Você cria a conta e usa todos os recursos durante o teste grátis. Só informa a forma de pagamento se decidir assinar.</p></details>
+      <details><summary>Meus dados e os dos pacientes ficam seguros?</summary><p>Sim. Os registros clínicos são criptografados, cada clínica tem seus dados isolados, o acesso é controlado por perfil e todas as alterações ficam registradas. O sistema segue a LGPD, com termo de consentimento e exportação de dados.</p></details>
+      <details><summary>Como funcionam os lembretes no WhatsApp?</summary><p>Você conecta o WhatsApp da clínica escaneando um QR Code e escolhe os horários dos lembretes (48h, 24h, 3h e 1h antes). Quando o paciente responde SIM ou NÃO, a consulta é confirmada ou desmarcada automaticamente.</p></details>
+      <details><summary>Como recebo os pagamentos em Pix?</summary><p>Você conecta a conta do Mercado Pago da clínica. Os pagamentos dos pacientes caem direto nessa conta e o lançamento fica pago na Fision automaticamente, com recibo.</p></details>
+      <details><summary>Serve para clínicas com mais de um fisioterapeuta?</summary><p>Sim. Cada profissional tem seu login, sua agenda e vê os próprios pacientes. A recepção agenda e cuida do financeiro sem acessar o prontuário.</p></details>
+      <details><summary>Posso cancelar quando quiser?</summary><p>Sim, sem multa. Depois de cancelar, seus dados continuam disponíveis para consulta e você pode exportá-los a qualquer momento.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Chamada final ============ -->
+<section class="cta-final">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="wrap cta-in">
+    <img src="/img/fision-mark.svg" alt="" width="56" height="56">
+    <h2>Mais organização na clínica. Mais tempo para cuidar.</h2>
+    <p>Experimente a Fision grátis <span class="js-trial-days-text"></span>e veja a diferença já na primeira semana.</p>
+    <div class="hero-actions center">
+      <a href="/app#/criar-conta" class="btn btn-primary btn-lg">Criar minha conta grátis</a>
+      <a href="/app" class="btn btn-outline btn-lg">Já tenho conta</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ============ Rodapé ============ -->
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <img src="/img/fision-logo.svg" alt="fision." width="107" height="36">
+      <p>Gestão para fisioterapeutas.<br>Agenda, prontuário, financeiro, WhatsApp e Pix em um só lugar.</p>
+    </div>
+    <nav aria-label="Produto"><b>Produto</b><a href="#recursos">Recursos</a><a href="#precos">Preços</a><a href="#duvidas">Dúvidas</a></nav>
+    <nav aria-label="Conta"><b>Conta</b><a href="/app">Entrar</a><a href="/app#/criar-conta">Criar conta</a><a href="/paciente">Portal do paciente</a></nav>
+    <nav aria-label="Legal"><b>Legal</b><a href="/termos.html">Termos de uso</a><a href="/privacidade.html">Privacidade</a><a class="js-support" href="#" hidden>Fale conosco</a></nav>
+  </div>
+  <div class="wrap foot-bottom">© <span class="js-year">2026</span> Fision · Todos os direitos reservados.</div>
+</footer>
 </body>
 </html>

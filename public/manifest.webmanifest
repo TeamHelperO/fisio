@@ -5,7 +5,7 @@
   "description": "Gestão para fisioterapeutas: prontuário, agenda, financeiro e evolução clínica.",
   "lang": "pt-BR",
   "dir": "ltr",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
@@ -45,7 +45,7 @@
   "shortcuts": [
     {
       "name": "Agenda",
-      "url": "/#/agenda",
+      "url": "/app#/agenda",
       "icons": [
         {
           "src": "/icons/icon-192.png",
@@ -56,7 +56,7 @@
     },
     {
       "name": "Pacientes",
-      "url": "/#/pacientes",
+      "url": "/app#/pacientes",
       "icons": [
         {
           "src": "/icons/icon-192.png",
@@ -67,7 +67,7 @@
     },
     {
       "name": "Novo paciente",
-      "url": "/#/pacientes/novo",
+      "url": "/app#/pacientes/novo",
       "icons": [
         {
           "src": "/icons/icon-192.png",
