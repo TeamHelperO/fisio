@@ -1,3 +1,4 @@
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin-var.woff2") format("woff2"); }
 :root { --ink: #10231f; --muted: #557069; --line: #cfe3dc; --accent: #0C4137; --brand: #06D6A0; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #e9edf0; color: var(--ink); font-family: "Inter", "Segoe UI", system-ui, Arial, sans-serif; font-size: 12.5px; line-height: 1.45; }

@@ -1,3 +1,4 @@
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin-var.woff2") format("woff2"); }
 :root { color-scheme: dark; --text: #e6fbf6; --muted: #86ada3; --primary: #06D6A0; --bg: #030f0d; --surface: #0a1c18; --border: #173a32; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }

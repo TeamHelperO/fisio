@@ -1,4 +1,5 @@
 /* fision. — identidade visual: Brunswick Green #0C4137 · Emerald #06D6A0 · Polar #E6FBF6 · Inter */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin-var.woff2") format("woff2"); }
 :root {
   color-scheme: dark;
   --brand-deep: #0C4137;   /* Brunswick Green */
