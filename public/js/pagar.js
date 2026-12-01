@@ -1,6 +1,6 @@
 // Página de pagamento própria: /pagar/<código>. O paciente paga com Pix gerado na hora
 // (QR Code + "copia e cola"), sem passar pela página do Mercado Pago. A tela confere sozinha até aprovar.
-import { h, icon, toast } from './ui.js';
+import { h, icon, toast, brandMark } from './ui.js';
 
 const root = document.getElementById('root');
 const show = (...els) => root.replaceChildren(...els.flat().filter(Boolean));
@@ -14,7 +14,7 @@ const api = async (path = '', body) => {
   if (!res.ok) throw Object.assign(new Error(data.error || 'Não foi possível carregar. Tente novamente.'), { status: res.status });
   return data;
 };
-const head = (d) => h('div', { class: 'bk-head' }, h('div', { class: 'bk-logo' }, icon('activity', 24)),
+const head = (d) => h('div', { class: 'bk-head' }, h('div', { class: 'bk-logo' }, brandMark(28)),
   h('div', null, h('h1', null, d.clinic.name), h('p', null, d.patient.first_name ? `Pagamento de ${d.patient.first_name}` : 'Pagamento')));
 const message = (ic, title, text) => h('div', { class: 'bk-card bk-done' }, h('div', { class: 'bk-logo' }, icon(ic, 26)),
   h('h1', { style: { fontSize: '20px', margin: '0 0 8px' } }, title), h('p', { class: 'bk-empty' }, text));

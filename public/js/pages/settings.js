@@ -89,7 +89,7 @@ async function seguranca(body) {
           'Registro de acessos e alterações (auditoria) com histórico de versões dos registros clínicos', 'Dados de cada clínica isolados em área própria do banco, com chave de criptografia própria', 'Cópias de segurança diárias do banco de dados + cópia criptografada antes de excluir pacientes',
           'Proteções contra XSS, CSRF e clickjacking (cabeçalhos de segurança)'].map((t) => h('li', null, t)))))),
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Comunicação')), h('div', { class: 'card-body' },
-      h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, mkBox, h('span', null, 'Receber novidades, dicas e ofertas do FisioGestão por e-mail. ', h('small', null, 'Avisos sobre a sua conta e a assinatura continuam sendo enviados.'))))),
+      h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, mkBox, h('span', null, 'Receber novidades, dicas e ofertas da Fision por e-mail. ', h('small', null, 'Avisos sobre a sua conta e a assinatura continuam sendo enviados.'))))),
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Tutorial')), h('div', { class: 'card-body row', style: { flexWrap: 'wrap', gap: '12px' } },
       h('span', { class: 'grow' }, 'Rever o tour pelas principais telas do sistema.'),
       h('button', { class: 'btn', onclick: () => import('../tour.js').then((m) => m.startTour()) }, 'Ver tutorial'))));
@@ -134,7 +134,7 @@ async function assinatura(body, query) {
   else status = pill('gray', a.reason === 'trial_ended' ? 'Teste grátis encerrado' : `Assinatura ${(SUB_STATUS[info.subscription_status] || 'inativa').toLowerCase()}`);
 
   const both = info.providers?.stripe && info.providers?.mercadopago;
-  const subBtn = h('button', { class: 'btn primary' }, icon('wallet', 16), both ? 'Assinar com cartão (Stripe)' : 'Assinar o FisioGestão');
+  const subBtn = h('button', { class: 'btn primary' }, icon('wallet', 16), both ? 'Assinar com cartão (Stripe)' : 'Assinar a Fision');
   subBtn.onclick = () => goTo('/billing/checkout', subBtn);
   const mpBtn = h('button', { class: `btn ${both ? '' : 'primary'}` }, icon('wallet', 16), 'Assinar com Mercado Pago');
   mpBtn.onclick = () => {
@@ -175,8 +175,8 @@ async function assinatura(body, query) {
         info.providers?.stripe && provider !== 'mercadopago' && (subscribed || info.subscription_status) ? portalBtn : null,
         info.providers?.mercadopago && provider === 'mercadopago' && subscribed ? mpCancelBtn : null),
       h('small', { class: 'help' }, provider === 'mercadopago'
-        ? 'Pagamento processado pelo Mercado Pago. O FisioGestão não armazena dados do seu cartão. Para trocar o cartão, use sua conta do Mercado Pago → Assinaturas.'
-        : `Pagamento processado pelo ${both ? 'Stripe ou pelo Mercado Pago' : info.providers?.mercadopago ? 'Mercado Pago' : 'Stripe'}. O FisioGestão não armazena dados do seu cartão. Você pode cancelar a qualquer momento.`))),
+        ? 'Pagamento processado pelo Mercado Pago. A Fision não armazena dados do seu cartão. Para trocar o cartão, use sua conta do Mercado Pago → Assinaturas.'
+        : `Pagamento processado pelo ${both ? 'Stripe ou pelo Mercado Pago' : info.providers?.mercadopago ? 'Mercado Pago' : 'Stripe'}. A Fision não armazena dados do seu cartão. Você pode cancelar a qualquer momento.`))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Seus dados')), h('div', { class: 'card-body stack' },
       h('p', { style: { margin: 0 } }, 'Os dados da clínica ficam em uma área isolada do banco de dados, com chave de criptografia própria para os registros clínicos. A infraestrutura faz cópias de segurança diárias.'),
       h('p', { style: { margin: 0 } }, 'Você pode baixar a qualquer momento uma cópia completa (pacientes, prontuários, agenda, financeiro e registro de alterações) em formato JSON — inclusive com a assinatura inativa.'),

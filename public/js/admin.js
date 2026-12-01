@@ -1,6 +1,6 @@
 // Área administrativa da PLATAFORMA (dono do SaaS).
 // Mostra contas, assinaturas, métricas e contatos — nunca dados clínicos ou de pacientes.
-import { h, icon, toast, $, loading, modal, buildForm, empty, money, fmtDate, fmtDT, confirmDialog, csvCell, downloadFile } from './ui.js';
+import { h, icon, toast, $, loading, modal, buildForm, empty, money, fmtDate, fmtDT, confirmDialog, csvCell, downloadFile, brandLogo } from './ui.js';
 import { get, post, put, del } from './api.js';
 import { barChart } from './charts.js';
 import { qrSvg } from './qr.js';
@@ -33,10 +33,10 @@ const card = (title, body, tools) => h('div', { class: 'card' }, h('div', { clas
 function authBox(form) {
   root.replaceChildren(h('div', { class: 'auth' },
     h('div', { class: 'auth-art' },
-      h('div', { class: 'brand', style: { padding: 0 } }, h('div', { class: 'brand-mark' }, icon('shield', 18)), h('div', null, h('b', null, 'FisioGestão'), h('small', null, 'Administração da plataforma'))),
+      brandLogo('Administração da plataforma', { size: 56 }),
       h('div', null, h('h1', null, 'Painel do dono da plataforma.'),
         h('p', null, 'Métricas, clínicas, assinaturas, chaves de API e contatos. Por política de privacidade, este painel não dá acesso a prontuários nem a dados de pacientes.')),
-      h('small', { style: { color: '#a5b4fc' } }, 'Acesso restrito. Todas as ações ficam registradas.')),
+      h('small', { style: { color: '#7fa79c' } }, 'Acesso restrito. Todas as ações ficam registradas.')),
     h('div', { class: 'auth-form' }, form)));
 }
 function loginScreen() {
@@ -78,7 +78,7 @@ function twoFactorScreen(ticket) {
       toast(err.message, 'error'); btn.disabled = false; code.select();
       if (/acabou|de novo com e-mail/.test(err.message)) setTimeout(loginScreen, 1200);
     }
-  } }, h('div', null, h('h2', null, 'Verificação em duas etapas'), h('p', null, 'Abra o app autenticador no celular e digite o código do FisioGestão Admin.')),
+  } }, h('div', null, h('h2', null, 'Verificação em duas etapas'), h('p', null, 'Abra o app autenticador no celular e digite o código da Fision Admin.')),
   h('label', { class: 'field' }, label, code), btn,
   h('p', { class: 'auth-switch' }, switchLink),
   h('p', { class: 'auth-switch' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); loginScreen(); } }, '← Voltar'))));
@@ -149,7 +149,7 @@ function buildShell() {
   const initials = me.name.split(' ').filter(Boolean).slice(0, 2).map((s) => s[0]).join('').toUpperCase();
   const app = h('div', { class: 'app' },
     h('aside', { class: 'sidebar' },
-      h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, icon('shield', 18)), h('div', null, h('b', null, 'FisioGestão'), h('small', null, 'Administração'))),
+      h('div', { class: 'brand' }, brandLogo('Administração', { size: 36 })),
       nav,
       h('div', { class: 'side-foot' }, h('div', { class: 'avatar' }, initials), h('div', { class: 'who' }, h('b', null, me.name), h('small', null, 'Admin da plataforma')),
         h('button', { class: 'icon-btn', title: 'Sair', 'aria-label': 'Sair', onclick: async () => { try { await post(A('/logout')); } catch { /* ignora */ } me = null; shell = null; loginScreen(); } }, icon('logout')))),
@@ -469,7 +469,7 @@ function editTemplate(t) {
       const r = await post(A(`/email/templates/${t.key}/preview`), values()); last = r; err.replaceChildren();
       prev.replaceChildren(
         h('div', { class: 'mail-subject' }, h('small', null, 'Assunto'), h('b', null, r.subject)),
-        h('div', { class: 'mail-card' }, h('div', { class: 'mail-brand' }, 'FisioGestão'),
+        h('div', { class: 'mail-card' }, h('div', { class: 'mail-brand' }, 'fision', h('i', null, '.')),
           r.paragraphs.map((p) => h('p', null, ...p.split('\n').flatMap((line, i) => (i ? [h('br'), line] : [line])))),
           r.button ? h('span', { class: 'mail-btn' }, r.button) : null));
     } catch (e) { err.replaceChildren(h('div', { class: 'notice' }, icon('alert'), h('span', null, e.message))); }
@@ -541,7 +541,7 @@ async function campanhas(view) {
 }
 
 function editCampaign(c, meta) {
-  const v = c || { name: '', audience: 'todos', subject: '', body: 'Olá, {{nome}}!\n\n', button: 'Abrir o FisioGestão', button_url: '' };
+  const v = c || { name: '', audience: 'todos', subject: '', body: 'Olá, {{nome}}!\n\n', button: 'Abrir a Fision', button_url: '' };
   const name = h('input', { class: 'input', value: v.name, maxLength: 120, placeholder: 'ex.: Novidade — biblioteca de exercícios' });
   const audience = h('select', { class: 'input' }, meta.audiences.map((a) => h('option', { value: a.key, selected: a.key === v.audience }, `${a.label} (${a.count})`)));
   const subject = h('input', { class: 'input', value: v.subject, maxLength: 200 });
@@ -554,7 +554,7 @@ function editCampaign(c, meta) {
     try {
       const r = await post(A('/campaigns/preview'), values()); err.replaceChildren();
       prev.replaceChildren(h('div', { class: 'mail-subject' }, h('small', null, 'Assunto'), h('b', null, r.subject)),
-        h('div', { class: 'mail-card' }, h('div', { class: 'mail-brand' }, 'FisioGestão'),
+        h('div', { class: 'mail-card' }, h('div', { class: 'mail-brand' }, 'fision', h('i', null, '.')),
           r.paragraphs.map((p) => h('p', null, ...p.split('\n').flatMap((line, i) => (i ? [h('br'), line] : [line])))), r.button ? h('span', { class: 'mail-btn' }, r.button) : null),
         h('small', { class: 'muted', style: { display: 'block', marginTop: '8px' } }, 'Rodapé automático: "Você recebe este e-mail porque aceitou receber novidades… descadastrar".'));
     } catch (e) { err.replaceChildren(h('div', { class: 'notice' }, icon('alert'), h('span', null, e.message))); }
@@ -659,7 +659,7 @@ function recoveryBox(codes) {
     h('div', { class: 'recovery-codes' }, codes.map((c) => h('code', null, c))),
     h('div', { class: 'row' },
       h('button', { class: 'btn sm', onclick: async () => { try { await navigator.clipboard.writeText(txt); toast('Códigos copiados'); } catch { toast('Não foi possível copiar', 'error'); } } }, 'Copiar'),
-      h('button', { class: 'btn sm', onclick: () => downloadFile('fisiogestao-admin-codigos-recuperacao.txt', `Códigos de recuperação — FisioGestão Admin (${me.email})\nCada código funciona uma vez.\n\n${txt}\n`) }, 'Baixar .txt')));
+      h('button', { class: 'btn sm', onclick: () => downloadFile('fisiogestao-admin-codigos-recuperacao.txt', `Códigos de recuperação — Fision Admin (${me.email})\nCada código funciona uma vez.\n\n${txt}\n`) }, 'Baixar .txt')));
 }
 async function securityCard() {
   const st = await get(A('/2fa'));

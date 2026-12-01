@@ -1,5 +1,5 @@
 'use strict';
-// API do FisioGestão (SaaS multi-clínica). Exporta `handler(req, res)`, usado pela Vercel (api/index.js)
+// API da Fision (SaaS multi-clínica). Exporta `handler(req, res)`, usado pela Vercel (api/index.js)
 // e pelo servidor local de desenvolvimento (server/server.js).
 const crypto = require('crypto');
 const { q, tx, sql, currentSql, als, encrypt, decrypt, nowParts, TIMEZONES, signToken, ensureCore, withClinic, getClinic, createClinic, dropClinic, sealPlatform, openPlatform } = require('./core');
@@ -460,8 +460,8 @@ route('GET', '/api/unsubscribe', async (ctx) => {
   const expected = email ? signToken('unsubscribe', email) : '';
   const ok = expected && token.length === expected.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected));
   if (ok) await sql.unsafe("UPDATE saas.marketing_contacts SET opt_in=false, revoked_at=now(), source='descadastro', updated_at=now() WHERE email=$1", [email]);
-  const msg = ok ? 'Pronto! Você não receberá mais e-mails de novidades do FisioGestão. Avisos sobre a sua conta continuam sendo enviados.' : 'Link inválido ou expirado. Você também pode desativar os e-mails de novidades em Configurações → Minha conta.';
-  return { __html: `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Descadastro — FisioGestão</title><link rel="stylesheet" href="/css/legal.css"></head><body><main><h1>E-mails de novidades</h1><p>${msg}</p><p class="back"><a href="/">Ir para o FisioGestão</a></p></main></body></html>` };
+  const msg = ok ? 'Pronto! Você não receberá mais e-mails de novidades da Fision. Avisos sobre a sua conta continuam sendo enviados.' : 'Link inválido ou expirado. Você também pode desativar os e-mails de novidades em Configurações → Minha conta.';
+  return { __html: `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Descadastro — Fision</title><link rel="stylesheet" href="/css/legal.css"></head><body><main><h1>E-mails de novidades</h1><p>${msg}</p><p class="back"><a href="/">Ir para a Fision</a></p></main></body></html>` };
 }, { public: true });
 
 route('POST', '/api/me/password', async (ctx) => {
@@ -488,7 +488,7 @@ route('POST', '/api/users', async (ctx) => {
   requireRole(ctx.user, ['admin']);
   const b = ctx.body; validatePassword(b.password);
   const email = emailField(b.email);
-  if (!(await emailFree(email))) throw new HttpError(400, 'Este e-mail já é usado por outro usuário do FisioGestão');
+  if (!(await emailFree(email))) throw new HttpError(400, 'Este e-mail já é usado por outro usuário da Fision');
   const r = await q.run('INSERT INTO users(name,email,password_hash,role,crefito) VALUES (?,?,?,?,?)',
     reqStr(b.name, 'Nome', 120), email, hashPassword(b.password), oneOf(b.role, ROLES, 'Perfil', 'fisio'), str(b.crefito, 40));
   const id = Number(r.lastInsertRowid);
@@ -505,7 +505,7 @@ route('PUT', '/api/users/:id', async (ctx) => {
   const active = b.active === undefined ? u.active : (b.active ? 1 : 0);
   if (id === ctx.user.id && (role !== 'admin' || !active)) throw new HttpError(400, 'Você não pode remover seu próprio acesso de administrador');
   const email = b.email !== undefined ? emailField(b.email) : u.email;
-  if (email !== u.email && !(await emailFree(email, id))) throw new HttpError(400, 'Este e-mail já é usado por outro usuário do FisioGestão');
+  if (email !== u.email && !(await emailFree(email, id))) throw new HttpError(400, 'Este e-mail já é usado por outro usuário da Fision');
   await q.run('UPDATE users SET name=?, email=?, role=?, crefito=?, active=? WHERE id=?',
     reqStr(b.name ?? u.name, 'Nome', 120), email, role, str(b.crefito ?? u.crefito, 40), active, id);
   if (email !== u.email) await q.run('UPDATE saas.user_index SET email=?, email_verified_at=NULL WHERE clinic_id=? AND user_id=?', email, ctx.clinic.id, id);
@@ -1188,7 +1188,7 @@ route('GET', '/api/patients/:id/audit', async (ctx) => {
 route('GET', '/api/clinic/export', async (ctx) => {
   requireRole(ctx.user, ['admin']);
   const tables = ['patients', 'consents', 'appointments', 'services', 'packages', 'patient_packages', 'charges', 'audit_log', 'settings', 'exercises'];
-  const out = { exportado_em: new Date().toISOString(), clinica: ctx.clinic.name, formato: 'FisioGestão JSON v1' };
+  const out = { exportado_em: new Date().toISOString(), clinica: ctx.clinic.name, formato: 'Fision JSON v1' };
   out.users = await q.all('SELECT id,name,email,role,crefito,active,created_at,last_login FROM users ORDER BY id');
   for (const t of tables) out[t] = await q.all(`SELECT * FROM ${t} ORDER BY 1`);
   out.records = (await q.all('SELECT * FROM records ORDER BY id')).map(({ data_enc, ...r }) => ({ ...r, data: decrypt(data_enc) }));
@@ -1242,7 +1242,7 @@ async function findExercise(ref) {
 route('GET', '/api/exercises/meta', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
   return { regions: EX_REGIONS, objectives: EX_OBJECTIVES, equipment: EX_EQUIPMENT, catalog_count: CATALOG.length,
-    credit: 'Catálogo baseado no ExerciseDB v1 (via hasaneyldrm/exercises-dataset, licença MIT), traduzido e adaptado pelo FisioGestão.' };
+    credit: 'Catálogo baseado no ExerciseDB v1 (via hasaneyldrm/exercises-dataset, licença MIT), traduzido e adaptado pela Fision.' };
 });
 route('GET', '/api/exercises', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
@@ -1833,7 +1833,7 @@ route('POST', '/api/billing/mp/checkout', async (ctx) => {
   const email = String(ctx.body?.payer_email || ctx.user.email).trim().toLowerCase();
   if (!EMAIL_RE.test(email) || email.length > 200) throw new HttpError(400, 'Informe um e-mail válido');
   const pre = await mp.request('POST', '/preapproval', {
-    reason: 'FisioGestão — assinatura mensal',
+    reason: 'Fision — assinatura mensal',
     external_reference: String(c.id),
     payer_email: email,
     auto_recurring: { frequency: 1, frequency_type: 'months', transaction_amount: mp.price(), currency_id: 'BRL' },
@@ -2282,7 +2282,7 @@ route('GET', '/api/portal/:token/pix/:id', async (ctx) => inPortal(ctx, async ({
 }), { public: true });
 
 // ====================== Página de pagamento própria (/pagar/<código>) ======================
-// O link enviado ao paciente abre uma página do FisioGestão com Pix gerado na hora (sem passar pela página do
+// O link enviado ao paciente abre uma página da Fision com Pix gerado na hora (sem passar pela página do
 // Mercado Pago). O código é assinado (clínica + cobrança) e só funciona enquanto a cobrança estiver em aberto.
 const payToken = (clinicId, chargeId) => `${clinicId}.${chargeId}.${signToken('pagar', `${clinicId}.${chargeId}`)}`;
 const payPageUrl = (clinicId, chargeId) => `${APP_URL}/pagar/${payToken(clinicId, chargeId)}`;
@@ -2589,7 +2589,7 @@ async function handler(req, res) {
       if (access.mode === 'blocked') throw new HttpError(403, 'O acesso desta clínica está suspenso. Entre em contato com o suporte.');
       if (access.mode === 'readonly' && req.method !== 'GET' && !opts.always) {
         throw new HttpError(402, access.reason === 'trial_ended'
-          ? 'O período de teste gratuito terminou. Assine o FisioGestão para continuar registrando atendimentos — seus dados continuam disponíveis para consulta.'
+          ? 'O período de teste gratuito terminou. Assine a Fision para continuar registrando atendimentos — seus dados continuam disponíveis para consulta.'
           : 'A assinatura da clínica não está ativa. Regularize em Configurações → Assinatura — seus dados continuam disponíveis para consulta.');
       }
       out = await withClinic(clinic, async () => {

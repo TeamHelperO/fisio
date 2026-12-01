@@ -25,6 +25,16 @@ function append(el, children) {
 }
 export const $ = (sel, root = document) => root.querySelector(sel);
 
+// Logo da Fision: símbolo + "fision." (+ linha de apoio opcional)
+export function brandLogo(sub = 'Gestão para fisioterapeutas', { size = 30 } = {}) {
+  // logo oficial (símbolo + "fision.") vetorizado da arte da marca; a linha de apoio fica alinhada sob o texto
+  const w = Math.round(size * 338.84 / 113.6);
+  return h('div', { class: 'fision-logo' },
+    h('img', { src: '/img/fision-logo.svg', alt: 'fision.', width: w, height: size, style: { width: `${w}px`, height: `${size}px` } }),
+    sub ? h('span', { class: 'fision-tag', title: sub, style: { marginLeft: `${Math.round(w * 0.268)}px`, fontSize: `${size >= 44 ? 10.5 : 9}px`, maxWidth: size >= 44 ? "none" : "180px" } }, sub) : null);
+}
+export const brandMark = (size = 26) => h('img', { src: '/img/fision-mark.svg', alt: '', width: size, height: size });
+
 // ---------- Ícones (SVG inline, traço) ----------
 const ICONS = {
   dashboard: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',

@@ -64,7 +64,7 @@ export async function diaryCard(p) {
   const pts = rows.slice(0, 30).reverse().map((r) => ({ label: `${r.day.slice(8, 10)}/${r.day.slice(5, 7)}`, dor: r.pain }));
   const notes = rows.filter((r) => r.note).slice(0, 5);
   return h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Diário de dor (registrado pelo paciente)'), h('small', { class: 'muted' }, `${rows.length} registro(s)`)),
-    h('div', { class: 'card-body' }, lineChart(pts, [{ key: 'dor', label: 'Dor relatada (0–10)', color: '#0f766e' }]),
+    h('div', { class: 'card-body' }, lineChart(pts, [{ key: 'dor', label: 'Dor relatada (0–10)', color: '#06D6A0' }]),
       notes.length ? h('div', { class: 'stack', style: { marginTop: '10px' } }, notes.map((r) => h('div', { style: { fontSize: '13px' } },
         h('b', null, `${fmtDate(r.day)} · dor ${r.pain}: `), r.note))) : null));
 }

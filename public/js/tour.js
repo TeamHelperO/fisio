@@ -1,6 +1,6 @@
 // Tutorial guiado do primeiro acesso: destaca cada item do menu e explica para que serve.
 // O usuário pode avançar, voltar, clicar no item destacado (abre a tela e segue o tour) ou pular tudo.
-import { h, icon } from './ui.js';
+import { h, icon, brandMark } from './ui.js';
 import { post } from './api.js';
 import { state, isClinical, isAdmin, go } from './state.js';
 
@@ -28,7 +28,7 @@ export function startTour() {
   const steps = STEPS.filter((s) => (!s.clinical || isClinical()) && document.querySelector(`.nav a[data-path="${s.nav}"]`));
   const app = document.querySelector('.app');
   const mobile = () => window.matchMedia('(max-width: 900px)').matches;
-  const layer = h('div', { class: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Tutorial do FisioGestão' });
+  const layer = h('div', { class: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Tutorial da Fision' });
   const blockers = [0, 1, 2, 3].map(() => h('div', { class: 'tour-block' }));
   const hole = h('div', { class: 'tour-hole' });
   const card = h('div', { class: 'tour-card' });
@@ -86,8 +86,8 @@ export function startTour() {
     const skip = h('button', { class: 'btn ghost sm', onclick: () => close() }, 'Pular tutorial');
     if (i === -1) {
       fill(
-        h('div', { class: 'tour-icon' }, icon('activity', 22)),
-        h('h3', null, `Bem-vindo(a) ao FisioGestão${state.user?.name ? `, ${state.user.name.split(' ')[0]}` : ''}!`),
+        h('div', { class: 'tour-icon' }, brandMark(30)),
+        h('h3', null, `Bem-vindo(a) à Fision${state.user?.name ? `, ${state.user.name.split(' ')[0]}` : ''}!`),
         h('p', null, 'Quer um tour rápido de 1 minuto pelas principais telas? Você pode pular a qualquer momento.'),
         h('div', { class: 'tour-actions' }, skip, h('button', { class: 'btn primary', onclick: () => show(0) }, 'Começar tour')));
     } else if (i === steps.length) {

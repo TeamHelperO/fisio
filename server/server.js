@@ -33,5 +33,5 @@ setInterval(() => housekeeping().catch((e) => console.error('Limpeza', e.message
 setInterval(() => sendReminders().catch((e) => console.error('Lembretes WhatsApp', e.message)), Number(process.env.REMINDER_INTERVAL_MS) || 300e3).unref();
 
 server.listen(PORT, HOST, () => {
-  console.log(`\n  FisioGestão rodando em http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}\n`);
+  console.log(`\n  Fision rodando em http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}\n`);
 });

@@ -97,7 +97,7 @@ async function main() {
         : `A clínica vai confirmar o horário${email ? ' e você receberá um e-mail' : ''}. Se precisar, entre em contato${info.phone ? ` pelo ${info.phone}` : ''}.`)),
     foot());
   }
-  const foot = () => h('p', { class: 'bk-foot' }, 'Agendamento online por ', h('a', { href: '/', target: '_blank', rel: 'noopener' }, 'FisioGestão'));
+  const foot = () => h('p', { class: 'bk-foot' }, 'Agendamento online por ', h('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Fision'));
   root.replaceChildren(...[head,
     info.intro ? h('div', { class: 'bk-card', style: { fontSize: '14px', whiteSpace: 'pre-line' } }, info.intro) : null,
     step(1, 'Profissional', profBox), step(2, 'Dia e horário', h('div', null, dayBox, slotBox)), formBox, foot()].filter(Boolean));

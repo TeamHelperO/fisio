@@ -223,7 +223,7 @@ const DOCS = {
         [['Assinado por', s.signer_name], ['CPF informado', s.signer_cpf || '—'], ['Data e hora', `${fmtDate(s.signed_at.slice(0, 10))} às ${s.signed_at.slice(11, 16)} (horário da clínica)`],
           ['Endereço IP', s.ip || '—'], ['Navegador', s.user_agent || '—'], ['Código de verificação do documento', s.doc_hash.slice(0, 16).toUpperCase()],
           ['Pedido de assinatura', `nº ${s.id}, gerado por ${s.created_by_name || '—'} em ${fmtDate(s.created_at.slice(0, 10))}`]].map(([k, v]) => h('tr', null, h('th', null, k), h('td', null, v))))),
-      h('p', { class: 'footnote' }, 'Assinatura eletrônica coletada pelo FisioGestão (MP 2.200-2/2001, art. 10, § 2º). O documento foi registrado exatamente como apresentado ao signatário; o código de verificação muda se qualquer parte do texto for alterada.')] };
+      h('p', { class: 'footnote' }, 'Assinatura eletrônica coletada pela Fision (MP 2.200-2/2001, art. 10, § 2º). O documento foi registrado exatamente como apresentado ao signatário; o código de verificação muda se qualquer parte do texto for alterada.')] };
   },
   // Folha de exercícios para o paciente levar para casa
   async programa() {
@@ -267,7 +267,7 @@ async function main() {
     const me = await get('/me'); S = me.settings; ME = me.user;
     const fn = DOCS[P.get('doc')]; if (!fn) throw new Error('Documento desconhecido');
     const { title, body } = await fn();
-    document.title = `${title} — FisioGestão`; document.getElementById('doc-title').textContent = title;
+    document.title = `${title} — Fision`; document.getElementById('doc-title').textContent = title;
     doc.replaceChildren(h('div', null, body));
     if (!P.has('preview')) setTimeout(() => window.print(), 400);
   } catch (e) {

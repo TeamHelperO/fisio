@@ -1,4 +1,4 @@
-import { h, icon, toast, $, loading, LABELS, confirmDialog } from './ui.js';
+import { h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo } from './ui.js';
 import { get, post } from './api.js';
 import { state, isClinical, go, getRoute, DEMO } from './state.js';
 import { dashboardPage } from './pages/dashboard.js';
@@ -31,13 +31,13 @@ const NAV = [
 function authShell(form) {
   root.replaceChildren(h('div', { class: 'auth' },
     h('div', { class: 'auth-art' },
-      h('div', { class: 'brand', style: { padding: 0 } }, h('div', { class: 'brand-mark' }, icon('activity', 18)), h('div', null, h('b', null, 'FisioGestão'), h('small', null, 'Prontuário eletrônico'))),
+      brandLogo('Gestão para fisioterapeutas', { size: 56 }),
       h('div', null,
-        h('h1', null, 'Do primeiro contato à alta, todo o prontuário em um só lugar.'),
+        h('h1', null, 'Organização, produtividade e evolução clínica ', h('em', null, 'para fisioterapeutas.')),
         h('p', null, 'Anamnese, avaliação, plano de tratamento, evolução das sessões, agenda e financeiro — com segurança e adequação à LGPD.'),
         h('ul', null, ['Registros clínicos criptografados', 'Controle de acesso por perfil', 'Registro de alterações e backups automáticos', 'Documentos prontos para impressão e PDF']
           .map((t) => h('li', null, icon('check', 16), t)))),
-      h('small', { style: { color: '#6f9894' } }, 'Dados de saúde são dados pessoais sensíveis (LGPD, art. 5º, II). Acesso restrito a profissionais autorizados.')),
+      h('small', { style: { color: '#7fa79c' } }, 'Dados de saúde são dados pessoais sensíveis (LGPD, art. 5º, II). Acesso restrito a profissionais autorizados.')),
     h('div', { class: 'auth-form' }, form, h('div', { class: 'auth-install' }, installButton('btn ghost sm')))));
 }
 
@@ -56,7 +56,7 @@ function loginScreen() {
     btn,
     DEMO ? null : h('p', { class: 'auth-switch', style: { marginTop: '10px' } }, h('a', { href: '#/esqueci-senha', onclick: (e) => { e.preventDefault(); forgotScreen(email.value); } }, 'Esqueci minha senha')),
     DEMO ? demoLogin(async (who) => { try { await post('/login', { email: `${who}@demo.fisio`, password: 'demo1234' }); await boot(); } catch (err) { toast(err.message, 'error'); } })
-      : h('p', { class: 'auth-switch' }, 'Ainda não usa o FisioGestão? ', h('a', { href: '#/criar-conta', onclick: (e) => { e.preventDefault(); signupScreen(); } }, `Crie sua conta — ${TRIAL_DAYS} dias grátis`)));
+      : h('p', { class: 'auth-switch' }, 'Ainda não usa a Fision? ', h('a', { href: '#/criar-conta', onclick: (e) => { e.preventDefault(); signupScreen(); } }, `Crie sua conta — ${TRIAL_DAYS} dias grátis`)));
   authShell(form); if (!DEMO) setTimeout(() => email.focus(), 50);
 }
 
@@ -141,7 +141,7 @@ function signupScreen() {
     btn.disabled = true;
     try {
       const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked });
-      toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) ao FisioGestão.'); location.hash = '#/configuracoes/perfil'; await boot();
+      toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) à Fision.'); location.hash = '#/configuracoes/perfil'; await boot();
     } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
   } },
     h('div', null, h('h2', null, 'Crie sua conta'), h('p', null, `${TRIAL_DAYS} dias grátis, sem cartão de crédito. Depois, assine para continuar registrando — seus dados ficam sempre disponíveis para consulta.`)),
@@ -152,7 +152,7 @@ function signupScreen() {
     h('label', { class: 'field' }, h('span', null, 'Senha'), f.password, h('small', { class: 'help' }, 'Mínimo de 8 caracteres, com letras e números.')),
     h('label', { class: 'field' }, h('span', null, 'Confirmar senha'), f.password2),
     h('label', { class: 'terms-check' }, f.terms, h('span', null, 'Li e aceito os ', h('a', { href: '/termos.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: '/privacidade.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), '.')),
-    h('label', { class: 'terms-check' }, f.marketing, h('span', null, 'Quero receber novidades, dicas e ofertas do FisioGestão por e-mail (opcional — dá para cancelar a qualquer momento).')),
+    h('label', { class: 'terms-check' }, f.marketing, h('span', null, 'Quero receber novidades, dicas e ofertas da Fision por e-mail (opcional — dá para cancelar a qualquer momento).')),
     btn,
     h('p', { class: 'auth-switch' }, 'Já tem conta? ', h('a', { href: '#/', onclick: (e) => { e.preventDefault(); loginScreen(); } }, 'Entrar')));
   authShell(form); setTimeout(() => f.clinic_name.focus(), 50);
@@ -219,14 +219,14 @@ function buildShell() {
   const content = h('main', { class: 'content', id: 'content', tabindex: '-1' });
   const app = h('div', { class: 'app' },
     h('aside', { class: 'sidebar' },
-      h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, icon('activity', 18)), h('div', null, h('b', null, 'FisioGestão'), h('small', null, state.settings.clinic_name || 'Prontuário eletrônico'))),
+      h('div', { class: 'brand' }, brandLogo(state.settings.clinic_name || 'Gestão para fisioterapeutas', { size: 36 })),
       nav,
       h('div', { class: 'side-install' }, installButton()),
       h('div', { class: 'side-foot' }, h('div', { class: 'avatar' }, initials),
         h('div', { class: 'who' }, h('b', null, u.name), h('small', null, LABELS.role[u.role])),
         h('button', { class: 'icon-btn', title: 'Sair', 'aria-label': 'Sair', onclick: logout }, icon('logout')))),
     h('div', { class: 'main' },
-      h('header', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Abrir menu', onclick: () => app.classList.toggle('menu-open') }, icon('menu', 22)), h('b', null, 'FisioGestão')),
+      h('header', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Abrir menu', onclick: () => app.classList.toggle('menu-open') }, icon('menu', 22)), brandLogo(null, { size: 28 })),
       DEMO ? h('div', { class: 'demo-banner' }, h('span', null, h('b', null, 'Demonstração'), ' · dados fictícios, salvos só neste navegador. Não insira dados reais de pacientes.'), h('button', { class: 'btn sm', onclick: resetDemo }, 'Restaurar dados de exemplo')) : null,
       verifyBanner(),
       billingBanner(),
@@ -329,7 +329,7 @@ async function boot() {
     shell = null; router();
   } catch (e) {
     if (e.status !== 401 && e.status !== 403) {
-      const msg = navigator.onLine ? 'Não foi possível conectar ao servidor.' : 'Você está sem internet. O FisioGestão precisa de conexão para acessar os dados da clínica.';
+      const msg = navigator.onLine ? 'Não foi possível conectar ao servidor.' : 'Você está sem internet. A Fision precisa de conexão para acessar os dados da clínica.';
       root.replaceChildren(h('div', { class: 'content', 'data-offline': '' }, h('div', { class: 'notice' }, icon('alert'), h('span', { style: { flex: 1 } }, msg),
         h('button', { class: 'btn sm', onclick: () => { root.replaceChildren(loading()); boot(); } }, 'Tentar de novo'))));
       return;

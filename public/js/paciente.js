@@ -1,7 +1,7 @@
 // Portal do paciente. /paciente (entrar com e-mail e senha), /paciente/<código> (link pessoal),
 // /paciente/cadastro/<código da clínica> (cadastro) e /paciente/senha/<código> (criar senha).
 // Consultas, pagamentos, documentos, exercícios e diário de dor.
-import { h, icon, toast, modal } from './ui.js';
+import { h, icon, toast, modal, brandMark } from './ui.js';
 
 const root = document.getElementById('root');
 const show = (...els) => root.replaceChildren(...els.flat().filter(Boolean));
@@ -79,7 +79,7 @@ function fail(msg) {
 
 const field = (label, input, help) => h('label', { class: 'field' }, h('span', null, label), input, help ? h('small', { class: 'help' }, help) : null);
 const card = (...c) => h('section', { class: 'bk-card' }, ...c);
-const headBox = (title, sub) => h('div', { class: 'bk-head' }, h('div', { class: 'bk-logo' }, icon('activity', 24)), h('div', null, h('h1', null, title), sub ? h('p', null, sub) : null));
+const headBox = (title, sub) => h('div', { class: 'bk-head' }, h('div', { class: 'bk-logo' }, brandMark(28)), h('div', null, h('h1', null, title), sub ? h('p', null, sub) : null));
 const done = (title, text) => show(h('div', { class: 'bk-card bk-done' }, h('div', { class: 'bk-logo' }, icon('check', 26)),
   h('h1', { style: { fontSize: '20px', margin: '0 0 8px' } }, title), h('p', { class: 'bk-empty' }, text)));
 
@@ -247,7 +247,7 @@ async function main() {
     h('p', { class: 'pt-sub', style: { marginTop: '10px' } }, 'Faça com calma. Se sentir dor forte, tontura, falta de ar ou formigamento, pare e avise seu fisioterapeuta.')));
 
   show(
-    h('div', { class: 'bk-head' }, h('div', { class: 'bk-logo' }, icon('activity', 24)), h('div', null, h('h1', null, `Olá, ${d.patient.first_name}!`), h('p', null, d.clinic.name))),
+    h('div', { class: 'bk-head' }, h('div', { class: 'bk-logo' }, brandMark(28)), h('div', null, h('h1', null, `Olá, ${d.patient.first_name}!`), h('p', null, d.clinic.name))),
     section('Como está sua dor hoje?', 'trending',
       h('p', { class: 'pt-sub', style: { marginTop: '-6px' } }, '0 = sem dor · 10 = pior dor imaginável'),
       scale, note, h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } },

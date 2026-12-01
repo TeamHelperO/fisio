@@ -1,4 +1,4 @@
-// Recebimentos pelo app: link para o paciente pagar com Pix numa página do FisioGestão (o dinheiro cai na conta do Mercado Pago da clínica)
+// Recebimentos pelo app: link para o paciente pagar com Pix numa página da Fision (o dinheiro cai na conta do Mercado Pago da clínica)
 import { h, icon, toast, modal, money } from '../ui.js';
 import { get, post } from '../api.js';
 
@@ -63,10 +63,10 @@ export async function recebimentosTab(body, query) {
   };
   const how = h('ol', { style: { margin: '6px 0 0', paddingLeft: '20px', lineHeight: 1.7 } },
     h('li', null, 'Ao agendar (ou no Financeiro), escolha "Enviar link de pagamento".'),
-    h('li', null, 'Mande o link ao paciente pelo WhatsApp ou por e-mail. Ele abre uma página da clínica e paga com Pix, sem sair do FisioGestão.'),
+    h('li', null, 'Mande o link ao paciente pelo WhatsApp ou por e-mail. Ele abre uma página da clínica e paga com Pix, sem sair da Fision.'),
     h('li', null, 'O dinheiro cai direto na conta do Mercado Pago da clínica e o lançamento fica pago sozinho, com recibo.'));
   const fees = h('p', { class: 'muted', style: { margin: 0 } }, 'Tarifas: o Mercado Pago cobra a tarifa dele de cada pagamento (por exemplo, Pix ou cartão)',
-    fee ? `, e a plataforma FisioGestão retém ${fee} do valor de cada pagamento recebido pelo app.` : '. A plataforma FisioGestão não cobra taxa sobre os recebimentos.');
+    fee ? `, e a plataforma Fision retém ${fee} do valor de cada pagamento recebido pelo app.` : '. A plataforma Fision não cobra taxa sobre os recebimentos.');
   body.append(h('div', { class: 'stack' },
     back && MSG[back] ? h('div', { class: `notice ${MSG[back][0]}` }, icon(back === 'ok' ? 'check' : 'alert'), MSG[back][1]) : null,
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Receber pelo app com o Mercado Pago')),
@@ -83,7 +83,7 @@ export async function recebimentosTab(body, query) {
                 try { await post('/recebimentos/mp/disconnect'); toast('Conta desconectada'); await recvStatus(true); refresh(); } catch (e) { toast(e.message, 'error'); }
               } }, 'Desconectar')))
           : h('div', { class: 'stack' },
-            h('p', { style: { margin: 0 } }, 'Conecte a conta do Mercado Pago da clínica para mandar links de pagamento aos pacientes. Você entra com o login do Mercado Pago e autoriza; o FisioGestão nunca vê a sua senha.'),
+            h('p', { style: { margin: 0 } }, 'Conecte a conta do Mercado Pago da clínica para mandar links de pagamento aos pacientes. Você entra com o login do Mercado Pago e autoriza; a Fision nunca vê a sua senha.'),
             h('div', null, h('button', { class: 'btn primary', onclick: connect }, 'Conectar Mercado Pago'))),
         h('div', null, h('b', null, 'Como funciona'), how),
         fees)),

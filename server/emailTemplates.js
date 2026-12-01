@@ -8,50 +8,50 @@ const DEFAULTS = {
   confirmar_email: {
     group: 'Conta e acesso', name: 'Confirmação de e-mail (cadastro)', when: 'Enviado quando alguém cria uma conta.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', validade: 'Validade do link (ex.: 48 horas)' }, link: true,
-    subject: 'Confirme seu e-mail — FisioGestão',
-    body: 'Olá, {{nome}}!\n\nSua conta no FisioGestão ({{clinica}}) foi criada. Falta só confirmar que este e-mail é seu.\n\nO link vale por {{validade}}. Se você não reconhece este cadastro, ignore esta mensagem.',
+    subject: 'Confirme seu e-mail — Fision',
+    body: 'Olá, {{nome}}!\n\nSua conta na Fision ({{clinica}}) foi criada. Falta só confirmar que este e-mail é seu.\n\nO link vale por {{validade}}. Se você não reconhece este cadastro, ignore esta mensagem.',
     button: 'Confirmar meu e-mail',
   },
   convite_usuario: {
     group: 'Conta e acesso', name: 'Novo usuário cadastrado pela clínica', when: 'Enviado quando o administrador da clínica cadastra um usuário ou muda o e-mail dele.',
     vars: { nome: 'Nome do usuário', clinica: 'Nome da clínica', convidado_por: 'Quem fez o cadastro', validade: 'Validade do link' }, link: true,
-    subject: 'Você foi cadastrado no FisioGestão — {{clinica}}',
-    body: 'Olá, {{nome}}!\n\n{{convidado_por}} cadastrou você no FisioGestão da clínica {{clinica}}. Confirme seu e-mail para começar.\n\nO link vale por {{validade}}. Se você não reconhece este cadastro, ignore esta mensagem.',
+    subject: 'Você foi cadastrado na Fision — {{clinica}}',
+    body: 'Olá, {{nome}}!\n\n{{convidado_por}} cadastrou você na Fision da clínica {{clinica}}. Confirme seu e-mail para começar.\n\nO link vale por {{validade}}. Se você não reconhece este cadastro, ignore esta mensagem.',
     button: 'Confirmar meu e-mail',
   },
   esqueci_senha: {
     group: 'Conta e acesso', name: 'Esqueci minha senha', when: 'Enviado quando alguém pede uma nova senha na tela de login.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', validade: 'Validade do link (ex.: 1 hora)' }, link: true,
-    subject: 'Criar nova senha — FisioGestão',
-    body: 'Olá, {{nome}}!\n\nRecebemos um pedido para criar uma nova senha da sua conta no FisioGestão ({{clinica}}).\n\nO link vale por {{validade}} e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha atual continua valendo.',
+    subject: 'Criar nova senha — Fision',
+    body: 'Olá, {{nome}}!\n\nRecebemos um pedido para criar uma nova senha da sua conta na Fision ({{clinica}}).\n\nO link vale por {{validade}} e só pode ser usado uma vez. Se não foi você, ignore este e-mail: sua senha atual continua valendo.',
     button: 'Criar nova senha',
   },
   senha_alterada: {
     group: 'Conta e acesso', name: 'Senha alterada', when: 'Enviado logo depois que a senha é trocada pelo link de "Esqueci minha senha".',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica' }, link: true,
-    subject: 'Sua senha foi alterada — FisioGestão',
-    body: 'Olá, {{nome}}!\n\nA senha da sua conta no FisioGestão foi alterada agora. Por segurança, todas as sessões abertas foram encerradas.\n\nSe não foi você, fale imediatamente com o administrador da sua clínica.',
-    button: 'Entrar no FisioGestão',
+    subject: 'Sua senha foi alterada — Fision',
+    body: 'Olá, {{nome}}!\n\nA senha da sua conta na Fision foi alterada agora. Por segurança, todas as sessões abertas foram encerradas.\n\nSe não foi você, fale imediatamente com o administrador da sua clínica.',
+    button: 'Entrar na Fision',
   },
   teste: {
     group: 'Conta e acesso', name: 'E-mail de teste', when: 'Enviado pelo botão "Enviar e-mail de teste" do painel.',
     vars: { servico: 'Serviço usado (SMTP ou Resend)', admin: 'Administrador que enviou' }, link: false,
-    subject: 'Teste de e-mail — FisioGestão',
-    body: 'Olá!\n\nEste é um e-mail de teste enviado pelo painel da plataforma FisioGestão.\n\nServiço: {{servico}}\nEnviado por: {{admin}}\n\nSe você recebeu esta mensagem, o envio de e-mails está funcionando.',
+    subject: 'Teste de e-mail — Fision',
+    body: 'Olá!\n\nEste é um e-mail de teste enviado pelo painel da plataforma Fision.\n\nServiço: {{servico}}\nEnviado por: {{admin}}\n\nSe você recebeu esta mensagem, o envio de e-mails está funcionando.',
     button: '',
   },
   admin_esqueci_senha: {
     group: 'Administradores da plataforma', name: 'Admin: esqueci minha senha', when: 'Enviado quando um administrador do /admin pede uma nova senha.',
     vars: { nome: 'Nome do administrador', validade: 'Validade do link (ex.: 1 hora)' }, link: true,
-    subject: 'Nova senha do painel administrativo — FisioGestão',
-    body: 'Olá, {{nome}}!\n\nRecebemos um pedido para criar uma nova senha da sua conta de administrador da plataforma FisioGestão.\n\nO link vale por {{validade}} e só pode ser usado uma vez. A verificação em duas etapas continua valendo. Se não foi você, ignore este e-mail e avise os outros administradores.',
+    subject: 'Nova senha do painel administrativo — Fision',
+    body: 'Olá, {{nome}}!\n\nRecebemos um pedido para criar uma nova senha da sua conta de administrador da plataforma Fision.\n\nO link vale por {{validade}} e só pode ser usado uma vez. A verificação em duas etapas continua valendo. Se não foi você, ignore este e-mail e avise os outros administradores.',
     button: 'Criar nova senha',
   },
   admin_senha_alterada: {
     group: 'Administradores da plataforma', name: 'Admin: senha alterada', when: 'Enviado logo depois que a senha de um administrador é trocada pelo link.',
     vars: { nome: 'Nome do administrador' }, link: true,
     subject: 'Sua senha do painel administrativo foi alterada',
-    body: 'Olá, {{nome}}!\n\nA senha da sua conta de administrador da plataforma FisioGestão foi alterada agora. Todas as sessões abertas foram encerradas.\n\nSe não foi você, avise imediatamente os outros administradores.',
+    body: 'Olá, {{nome}}!\n\nA senha da sua conta de administrador da plataforma Fision foi alterada agora. Todas as sessões abertas foram encerradas.\n\nSe não foi você, avise imediatamente os outros administradores.',
     button: 'Entrar no painel',
   },
   agendamento_novo_pedido: {
@@ -146,24 +146,24 @@ const DEFAULTS = {
     group: 'Ciclo do cliente', optional: true, name: 'Boas-vindas com primeiros passos',
     when: 'Enviado uma vez, cerca de 1 hora depois do cadastro da clínica.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', dias: 'Dias de teste grátis restantes', data_fim: 'Data em que o teste termina' }, link: true,
-    subject: 'Boas-vindas ao FisioGestão, {{nome}}!',
-    body: 'Olá, {{nome}}!\n\nQue bom ter a {{clinica}} no FisioGestão. Você tem {{dias}} dias de teste grátis, até {{data_fim}}.\n\nPara começar com o pé direito:\n1. Cadastre seu primeiro paciente.\n2. Registre a anamnese e a avaliação.\n3. Monte um programa de exercícios e gere a folha para o paciente levar para casa.\n4. Organize a agenda da semana.\n\nQualquer dúvida, é só responder pelo nosso suporte.',
-    button: 'Abrir o FisioGestão',
+    subject: 'Boas-vindas à Fision, {{nome}}!',
+    body: 'Olá, {{nome}}!\n\nQue bom ter a {{clinica}} na Fision. Você tem {{dias}} dias de teste grátis, até {{data_fim}}.\n\nPara começar com o pé direito:\n1. Cadastre seu primeiro paciente.\n2. Registre a anamnese e a avaliação.\n3. Monte um programa de exercícios e gere a folha para o paciente levar para casa.\n4. Organize a agenda da semana.\n\nQualquer dúvida, é só responder pelo nosso suporte.',
+    button: 'Abrir a Fision',
   },
   trial_3_dias: {
     group: 'Ciclo do cliente', optional: true, name: 'Teste grátis: faltam 3 dias',
     when: 'Enviado 3 dias antes do fim do teste grátis, se a clínica ainda não assinou.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', dias: 'Dias restantes', data_fim: 'Data em que o teste termina' }, link: true,
     subject: 'Seu teste grátis termina em {{dias}} dias',
-    body: 'Olá, {{nome}}!\n\nO teste grátis da {{clinica}} no FisioGestão termina em {{dias}} dias, no dia {{data_fim}}.\n\nPara continuar registrando atendimentos sem interrupção, assine agora. Seus pacientes, prontuários e agenda continuam exatamente onde estão.',
-    button: 'Assinar o FisioGestão',
+    body: 'Olá, {{nome}}!\n\nO teste grátis da {{clinica}} na Fision termina em {{dias}} dias, no dia {{data_fim}}.\n\nPara continuar registrando atendimentos sem interrupção, assine agora. Seus pacientes, prontuários e agenda continuam exatamente onde estão.',
+    button: 'Assinar a Fision',
   },
   trial_ultimo_dia: {
     group: 'Ciclo do cliente', optional: true, name: 'Teste grátis: último dia',
     when: 'Enviado no último dia do teste grátis, se a clínica ainda não assinou.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', data_fim: 'Data em que o teste termina' }, link: true,
     subject: 'Último dia do seu teste grátis',
-    body: 'Olá, {{nome}}!\n\nHoje é o último dia do teste grátis da {{clinica}} ({{data_fim}}).\n\nAssine para continuar usando o FisioGestão sem interrupção. Leva menos de 2 minutos.',
+    body: 'Olá, {{nome}}!\n\nHoje é o último dia do teste grátis da {{clinica}} ({{data_fim}}).\n\nAssine para continuar usando a Fision sem interrupção. Leva menos de 2 minutos.',
     button: 'Assinar agora',
   },
   trial_terminou: {
@@ -172,22 +172,22 @@ const DEFAULTS = {
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', data_fim: 'Data em que o teste terminou' }, link: true,
     subject: 'Seu teste grátis terminou — seus dados estão guardados',
     body: 'Olá, {{nome}}!\n\nO teste grátis da {{clinica}} terminou em {{data_fim}}.\n\nSeus dados continuam guardados e disponíveis para consulta e exportação. Para voltar a registrar atendimentos, é só assinar.',
-    button: 'Assinar o FisioGestão',
+    button: 'Assinar a Fision',
   },
   assinatura_confirmada: {
     group: 'Ciclo do cliente', optional: true, name: 'Assinatura confirmada',
     when: 'Enviado quando o primeiro pagamento da assinatura é aprovado.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', proxima_cobranca: 'Data da próxima cobrança' }, link: true,
     subject: 'Assinatura confirmada — obrigado!',
-    body: 'Olá, {{nome}}!\n\nA assinatura da {{clinica}} no FisioGestão está ativa. Obrigado pela confiança!\n\nPróxima cobrança: {{proxima_cobranca}}. Você pode acompanhar e gerenciar a assinatura em Configurações → Assinatura.',
-    button: 'Abrir o FisioGestão',
+    body: 'Olá, {{nome}}!\n\nA assinatura da {{clinica}} na Fision está ativa. Obrigado pela confiança!\n\nPróxima cobrança: {{proxima_cobranca}}. Você pode acompanhar e gerenciar a assinatura em Configurações → Assinatura.',
+    button: 'Abrir a Fision',
   },
   pagamento_recusado: {
     group: 'Ciclo do cliente', optional: true, name: 'Pagamento recusado',
     when: 'Enviado quando a cobrança da assinatura não é aprovada.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica' }, link: true,
     subject: 'Não conseguimos cobrar a assinatura da {{clinica}}',
-    body: 'Olá, {{nome}}!\n\nA cobrança da assinatura da {{clinica}} no FisioGestão não foi aprovada. Vamos tentar de novo nos próximos dias, mas para não correr o risco de perder o acesso, confira ou troque a forma de pagamento.\n\nSe já resolveu, pode ignorar esta mensagem.',
+    body: 'Olá, {{nome}}!\n\nA cobrança da assinatura da {{clinica}} na Fision não foi aprovada. Vamos tentar de novo nos próximos dias, mas para não correr o risco de perder o acesso, confira ou troque a forma de pagamento.\n\nSe já resolveu, pode ignorar esta mensagem.',
     button: 'Atualizar forma de pagamento',
   },
   assinatura_cancelada: {
@@ -195,7 +195,7 @@ const DEFAULTS = {
     when: 'Enviado quando a assinatura é cancelada.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', acesso_ate: 'Até quando o acesso completo continua' }, link: true,
     subject: 'Sua assinatura foi cancelada',
-    body: 'Olá, {{nome}}!\n\nA assinatura da {{clinica}} no FisioGestão foi cancelada. O acesso completo continua até {{acesso_ate}}; depois disso os dados ficam disponíveis para consulta e exportação.\n\nSe mudar de ideia, é só assinar de novo — nada se perde.',
+    body: 'Olá, {{nome}}!\n\nA assinatura da {{clinica}} na Fision foi cancelada. O acesso completo continua até {{acesso_ate}}; depois disso os dados ficam disponíveis para consulta e exportação.\n\nSe mudar de ideia, é só assinar de novo — nada se perde.',
     button: 'Ver minha assinatura',
   },
 };
@@ -246,14 +246,14 @@ function compose(t, vars, url, { footer = null } = {}) {
   const paragraphs = t.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const text = paragraphs.map((p) => fill(p, false)).join('\n\n') + (url ? `\n\n${fill(t.button || 'Abrir', false)}: ${url}` : '')
     + (footer ? `\n\n--\n${footer.text}: ${footer.url}` : '');
-  const ps = paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#17232d">${fill(esc(p), true).replace(/\n/g, '<br>')}</p>`).join('');
-  const btn = url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="background:#0f766e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block">${esc(fill(t.button || 'Abrir', false))}</a></p>
-<p style="margin:0;font-size:12px;color:#64737f">Se o botão não funcionar, copie e cole este endereço no navegador:<br><span style="word-break:break-all">${esc(url)}</span></p>` : '';
+  const ps = paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#0b2a24">${fill(esc(p), true).replace(/\n/g, '<br>')}</p>`).join('');
+  const btn = url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="background:#06D6A0;color:#022a20;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:bold;display:inline-block">${esc(fill(t.button || 'Abrir', false))}</a></p>
+<p style="margin:0;font-size:12px;color:#5b7c74">Se o botão não funcionar, copie e cole este endereço no navegador:<br><span style="word-break:break-all">${esc(url)}</span></p>` : '';
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
-<body style="margin:0;background:#f4f6f8;font-family:Segoe UI,Arial,sans-serif"><div style="max-width:520px;margin:0 auto;padding:28px 16px">
-<div style="font-weight:bold;font-size:18px;color:#0f766e;margin-bottom:16px">FisioGestão</div>
-<div style="background:#fff;border:1px solid #e3e8ec;border-radius:12px;padding:24px">${ps}${btn}</div>
-${footer ? `<p style="font-size:12px;color:#64737f;margin-top:16px">${esc(footer.text)}: <a href="${esc(footer.url)}" style="color:#64737f">descadastrar</a></p>` : '<p style="font-size:12px;color:#64737f;margin-top:16px">Mensagem automática do FisioGestão. Não responda a este e-mail.</p>'}</div></body></html>`;
+<body style="margin:0;background:#E6FBF6;font-family:Inter,Segoe UI,Arial,sans-serif"><div style="max-width:540px;margin:0 auto;padding:28px 16px">
+<div style="background:#0C4137;background-image:linear-gradient(135deg,#0C4137,#04110f);border-radius:16px 16px 0 0;padding:20px 24px"><span style="font-weight:800;font-size:24px;letter-spacing:-1px;color:#ffffff">fision<span style="color:#06D6A0">.</span></span><div style="font-size:10px;letter-spacing:3px;color:#8fd9c2;margin-top:2px">GESTÃO PARA FISIOTERAPEUTAS</div></div>
+<div style="background:#ffffff;border:1px solid #cdeee3;border-top:0;border-radius:0 0 16px 16px;padding:26px 24px">${ps}${btn}</div>
+${footer ? `<p style="font-size:12px;color:#4b6b63;margin-top:16px">${esc(footer.text)}: <a href="${esc(footer.url)}" style="color:#4b6b63">descadastrar</a></p>` : '<p style="font-size:12px;color:#4b6b63;margin-top:16px">Mensagem automática da Fision. Não responda a este e-mail.</p>'}</div></body></html>`;
   return { subject, text, html, paragraphs: paragraphs.map((p) => fill(p, false)), button: url ? fill(t.button || 'Abrir', false) : null };
 }
 

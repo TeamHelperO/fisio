@@ -4,7 +4,7 @@
 selecionados do **ExerciseDB v1** (AscendAPI), obtidos pelo repositório
 [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset), sob a licença MIT abaixo.
 
-- Os nomes, músculos e instruções foram **traduzidos e adaptados para o português** pelo FisioGestão
+- Os nomes, músculos e instruções foram **traduzidos e adaptados para o português** pela Fision
   (não foram usadas traduções de terceiros).
 - **Nenhuma imagem ou animação foi incluída.** As mídias daquele repositório pertencem à Gym visual
   (gymvisual.com) e não fazem parte da licença MIT.

@@ -53,7 +53,7 @@ module.exports = function campaignsModule({ adminRoute, log, clinicAccess, unsub
   const compose = (c, rcpt) => {
     const url = c.button ? (c.button_url || `${APP_BASE()}/`) : null;
     return templates.compose({ subject: c.subject, body: c.body, button: c.button }, { nome: rcpt.name || 'tudo bem', clinica: rcpt.clinic || 'sua clínica' }, url,
-      { footer: { text: 'Você recebe este e-mail porque aceitou receber novidades do FisioGestão. Para não receber mais', url: unsubscribeUrl(rcpt.email) } });
+      { footer: { text: 'Você recebe este e-mail porque aceitou receber novidades da Fision. Para não receber mais', url: unsubscribeUrl(rcpt.email) } });
   };
   async function stats(id) {
     const r = (await sql.unsafe(`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE status='enviado')::int sent, COUNT(*) FILTER (WHERE status='falhou')::int failed,

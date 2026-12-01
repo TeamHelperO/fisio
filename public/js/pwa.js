@@ -19,7 +19,7 @@ export async function promptInstall() {
   }
   if (isIOS()) {
     modal({ title: 'Instalar no iPhone ou iPad', body: h('ol', { class: 'stack', style: { margin: 0, paddingLeft: '20px' } },
-      h('li', null, 'Abra o FisioGestão no ', h('b', null, 'Safari'), '.'),
+      h('li', null, 'Abra a Fision no ', h('b', null, 'Safari'), '.'),
       h('li', null, 'Toque em ', h('b', null, 'Compartilhar'), ' (o quadrado com a seta para cima).'),
       h('li', null, 'Escolha ', h('b', null, 'Adicionar à Tela de Início'), ' e toque em ', h('b', null, 'Adicionar'), '.'),
       h('li', null, 'Abra pelo ícone na tela inicial: o sistema abre em tela cheia, como um aplicativo.')) });

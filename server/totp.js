@@ -45,7 +45,7 @@ function verify(secret, code, { lastStep = -1, now = Date.now() } = {}) {
   }
   return null;
 }
-const otpauthUrl = (secret, account, issuer = 'FisioGestão Admin') =>
+const otpauthUrl = (secret, account, issuer = 'Fision Admin') =>
   `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 
 // Códigos de recuperação (uso único) para quando o celular for perdido

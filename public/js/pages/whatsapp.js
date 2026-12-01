@@ -20,7 +20,7 @@ export async function whatsappTab(body) {
   const st = await get('/whatsapp');
   body.replaceChildren();
   if (!st.available) {
-    body.append(h('div', { class: 'notice' }, icon('shield'), h('div', null, 'O envio pelo WhatsApp ainda não foi liberado pela plataforma. Fale com o suporte do FisioGestão.')));
+    body.append(h('div', { class: 'notice' }, icon('shield'), h('div', null, 'O envio pelo WhatsApp ainda não foi liberado pela plataforma. Fale com o suporte da Fision.')));
     return;
   }
   body.append(h('div', { class: 'stack' }, connectionCard(st, body), remindersCard(st), testCard(st), await logCard()));

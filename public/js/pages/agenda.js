@@ -220,7 +220,7 @@ export async function agendaPage(view) {
         h('div', { class: 'btn-group' }, [['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês']].map(([k, l]) => (modeBtns[k] = h('button', { onclick: () => { mode = k; load(); } }, l)))))),
     reqBox,
     box,
-    h('div', { class: 'legend', style: { marginTop: '10px' } }, [['#3b6ef0', 'Agendado'], ['#0f9488', 'Confirmado'], ['#22a04b', 'Realizado'], ['#dc2626', 'Falta'], ['#9aa5ae', 'Cancelado']].map(([c, l]) => h('span', null, h('i', { style: { background: c } }), l))));
+    h('div', { class: 'legend', style: { marginTop: '10px' } }, [['#6aa8ff', 'Agendado'], ['#06D6A0', 'Confirmado'], ['#34d399', 'Realizado'], ['#ff7a7a', 'Falta'], ['#5f7a73', 'Cancelado']].map(([c, l]) => h('span', null, h('i', { style: { background: c } }), l))));
   await load();
 }
 

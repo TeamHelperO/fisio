@@ -3,16 +3,16 @@ body.booking-page { background: var(--bg); min-height: 100vh; }
 .bk-wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
 .bk-loading { color: var(--muted); text-align: center; margin-top: 60px; }
 .bk-head { display: flex; gap: 14px; align-items: center; margin-bottom: 18px; }
-.bk-logo { width: 46px; height: 46px; border-radius: 12px; background: var(--primary); color: #fff; display: grid; place-items: center; flex: none; }
+.bk-logo { width: 46px; height: 46px; border-radius: 14px; background: var(--brand-deep, #0C4137); border: 1px solid rgba(6,214,160,.35); color: var(--brand, #06D6A0); display: grid; place-items: center; flex: none; box-shadow: 0 0 22px rgba(6,214,160,.18); }
 .bk-head h1 { font-size: 22px; margin: 0; }
 .bk-head p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
-.bk-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+.bk-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 18px; margin-bottom: 14px; }
 .bk-card h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
-.bk-step { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; display: inline-grid; place-items: center; }
+.bk-step { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: var(--primary-ink, #022a20); font-weight: 700; font-size: 12px; display: inline-grid; place-items: center; }
 .bk-pros { display: flex; flex-wrap: wrap; gap: 8px; }
 .bk-chip { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 9px 14px; font: inherit; cursor: pointer; color: var(--text); }
 .bk-chip:hover { border-color: var(--primary); }
-.bk-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.bk-chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink, #022a20); font-weight: 650; }
 .bk-days { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
 .bk-day { min-width: 64px; text-align: center; scroll-snap-align: start; }
 .bk-day small { display: block; font-size: 11px; opacity: .8; text-transform: uppercase; }
@@ -37,7 +37,7 @@ body.booking-page { background: var(--bg); min-height: 100vh; }
 .pt-sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
 .pt-scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; margin: 6px 0 10px; }
 .pt-n { border: 1px solid var(--border); background: var(--surface); border-radius: 9px; padding: 10px 0; font: inherit; font-weight: 700; cursor: pointer; color: var(--text); }
-.pt-n.on { color: #fff; }
+.pt-n.on { color: #fff; border-color: transparent; }
 .pt-bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; margin-top: 6px; }
 .pt-bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
 .pt-bar i { display: block; width: 100%; max-width: 22px; border-radius: 4px 4px 0 0; }
