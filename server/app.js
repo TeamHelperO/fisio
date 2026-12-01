@@ -784,6 +784,51 @@ route('PUT', '/api/records/:id', async (ctx) => {
     return { ok: true };
   });
 });
+// ---------- Fotos da avaliação física ----------
+const PHOTO_POSES = ['frente', 'costas', 'perfil_direito', 'perfil_esquerdo'];
+async function clinicalRecord(ctx) {
+  requireRole(ctx.user, CLINICAL);
+  const r = await q.get('SELECT * FROM records WHERE id=? AND deleted_at IS NULL', idParam(ctx.params.id));
+  if (!r) throw new HttpError(404, 'Registro não encontrado');
+  await getPatient(ctx.user, r.patient_id);
+  return r;
+}
+route('GET', '/api/records/:id/photos', async (ctx) => {
+  const r = await clinicalRecord(ctx);
+  return (await q.all('SELECT id, pose, data_enc, created_at FROM record_photos WHERE record_id=? ORDER BY id', r.id))
+    .map(({ data_enc, ...x }) => ({ ...x, data: decrypt(data_enc) }));
+});
+route('PUT', '/api/records/:id/photos/:pose', async (ctx) => {
+  const r = await clinicalRecord(ctx);
+  if (r.type !== 'avaliacao') throw new HttpError(400, 'Fotos só podem ser anexadas a avaliações');
+  const pose = oneOf(ctx.params.pose, PHOTO_POSES, 'Posição da foto');
+  const data = String(ctx.body.data || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(data)) throw new HttpError(400, 'Envie uma imagem JPG, PNG ou WebP');
+  if (data.length > 1400000) throw new HttpError(400, 'Foto muito grande (máximo de 1 MB)');
+  await q.run(`INSERT INTO record_photos(record_id, pose, data_enc, created_by) VALUES (?,?,?,?)
+    ON CONFLICT (record_id, pose) DO UPDATE SET data_enc=excluded.data_enc, created_by=excluded.created_by, created_at=${NOW_SQL}`, r.id, pose, encrypt(data), ctx.user.id);
+  await audit(ctx, 'anexou_foto', 'avaliacao', r.id, r.patient_id, { posicao: pose });
+  return { ok: true };
+});
+route('DELETE', '/api/records/:id/photos/:pose', async (ctx) => {
+  const r = await clinicalRecord(ctx);
+  const pose = oneOf(ctx.params.pose, PHOTO_POSES, 'Posição da foto');
+  await q.run('DELETE FROM record_photos WHERE record_id=? AND pose=?', r.id, pose);
+  await audit(ctx, 'removeu_foto', 'avaliacao', r.id, r.patient_id, { posicao: pose });
+  return { ok: true };
+});
+// envia o resumo da avaliação física para o WhatsApp do paciente (pelo número conectado da clínica)
+route('POST', '/api/records/:id/whatsapp', async (ctx) => {
+  const r = await clinicalRecord(ctx);
+  const p = await q.get('SELECT name, phone FROM patients WHERE id=?', r.patient_id);
+  const text = String(ctx.body.text || '').trim();
+  if (!text) throw new HttpError(400, 'Mensagem vazia');
+  if (text.length > 3000) throw new HttpError(400, 'Mensagem muito longa');
+  await checkRate(`warec|${ctx.clinic.id}`); await failRate(`warec|${ctx.clinic.id}`, 60, 60);
+  await whatsapp.sendToPatient(ctx.clinic, p.phone, text);
+  await audit(ctx, 'enviou_avaliacao_whatsapp', 'avaliacao', r.id, r.patient_id);
+  return { ok: true };
+});
 route('DELETE', '/api/records/:id', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
   const ex = await q.get('SELECT * FROM records WHERE id=? AND deleted_at IS NULL', idParam(ctx.params.id)); if (!ex) throw new HttpError(404, 'Registro não encontrado');

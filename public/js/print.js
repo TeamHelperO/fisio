@@ -3,7 +3,8 @@ import { h, fmtDate, fmtDT, fmtTime, age, money, LABELS, MONTHS, WEEKDAYS, today
 import { get, qs } from './api.js';
 import { SCHEMAS, fieldValue, schemaFor, areaLabel } from './schemas.js';
 import { lineChart } from './charts.js';
-import { painSeries } from './pages/records.js';
+import { painSeries, previousFisica } from './pages/records.js';
+import { resultView, measuresTables, photosView } from './bodycomp.js';
 
 const P = new URLSearchParams(location.search);
 const doc = document.getElementById('doc');
@@ -97,6 +98,7 @@ function recordSection(r, p, { withHeader = true } = {}) {
 const DOCS = {
   async registro() {
     const r = await get(`/records/${P.get('id')}`); const p = await get(`/patients/${r.patient_id}`);
+    if (r.type === 'avaliacao' && r.data.area === 'fisica') return fisicaDoc(r, p);
     return { title: recordTitle(r), body: [recordSection(r, p), signature(r.author_name, r.author_crefito, { patient: r.type === 'plano' ? p.name : null }), confidential()] };
   },
   async anamnese() { return latest('anamnese'); },
@@ -250,6 +252,20 @@ const DOCS = {
       signature(x.author_name, x.author_crefito)] };
   },
 };
+
+// avaliação física: resultado com os gráficos, medidas (com a anterior ao lado) e fotos
+async function fisicaDoc(r, p) {
+  const [list, photos] = await Promise.all([get(`/records${qs({ type: 'avaliacao', patient_id: p.id, full: 1 })}`), get(`/records/${r.id}/photos`).catch(() => [])]);
+  const prev = previousFisica(list, r);
+  const title = `Avaliação física · ${r.data.tipo || 'Avaliação'}`;
+  return { title, body: [header(title), patientBox(p),
+    h('div', { style: { color: 'var(--muted)', marginBottom: '8px' } }, `Data: ${fmtDate(r.record_date)} · Profissional: ${r.author_name || '—'}${r.author_crefito ? ` (CREFITO ${r.author_crefito})` : ''}`),
+    h('h2', null, 'Resultado'), resultView(r.data.fisica || {}, prev),
+    h('h2', null, prev ? 'Medidas (comparadas com a avaliação anterior)' : 'Medidas'), measuresTables(r.data.fisica || {}, prev),
+    photos.length ? [h('h2', null, 'Fotos'), photosView(photos)] : null,
+    r.data.observacoes_fisica ? [h('h2', null, 'Observações e orientações'), h('div', { class: 'box term' }, r.data.observacoes_fisica)] : null,
+    signature(r.author_name, r.author_crefito), confidential()] };
+}
 
 async function latest(type) {
   const p = await get(`/patients/${P.get('patient')}`);

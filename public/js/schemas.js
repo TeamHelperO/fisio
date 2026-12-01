@@ -307,12 +307,15 @@ export const AREAS = {
     evolucao: [t('ti_parametros', 'Parâmetros ventilatórios'), t('ti_desmame', 'Desmame / TRE'), s('ti_mobilizacao', 'Mobilização alcançada', ['0 — passiva no leito', '1 — ativa no leito', '2 — sentado à beira-leito', '3 — ortostatismo', '4 — poltrona', '5 — deambulação'])],
   },
 };
+// avaliação física: medidas, dobras, perímetros e fotos num editor próprio (js/bodycomp.js)
+AREAS.fisica = { label: 'Avaliação física (composição corporal)', avaliacao: [], evolucao: [] };
 export const AREA_OPTIONS = Object.entries(AREAS).map(([k, a]) => [k, a.label]);
 export const areaLabel = (k) => AREAS[k]?.label || '';
 
 // Esquema completo de um registro: campos gerais + ficha da área (avaliação e evolução)
 export function schemaFor(type, data = {}) {
   const base = SCHEMAS[type];
+  if (data.area === 'fisica') return type === 'avaliacao' ? [base[0]] : base;
   const a = AREAS[data.area];
   if (!a || !a[type]) return base;
   const extra = a[type][0]?.type === 'section'

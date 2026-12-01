@@ -7,6 +7,19 @@ import { SCHEMAS, fieldValue, EVOLUCAO, schemaFor, AREA_OPTIONS, areaLabel } fro
 const unionFields = (type, list) => { const seen = new Set(); const out = []; for (const r of list) for (const f of schemaFor(type, r.data)) if (f.type !== 'section' && !seen.has(f.key)) { seen.add(f.key); out.push(f); } return out; };
 import { lineChart } from '../charts.js';
 import { requestSignature } from './signatures.js';
+import { bodyEditor, resultView, measuresTables, photosView, summaryText } from '../bodycomp.js';
+
+// avaliação física anterior do mesmo paciente (para comparar)
+export function previousFisica(list, r) {
+  return list.filter((x) => x.id !== r.id && x.data?.area === 'fisica' && x.data.fisica && (x.record_date < r.record_date || (x.record_date === r.record_date && x.id < r.id)))
+    .sort((a, b) => b.record_date.localeCompare(a.record_date) || b.id - a.id)[0] || null;
+}
+const isFisica = (r) => r.type === 'avaliacao' && r.data?.area === 'fisica';
+const photosApi = (id) => ({
+  list: () => get(`/records/${id}/photos`),
+  put: (pose, data) => put(`/records/${id}/photos/${pose}`, { data }),
+  del: (pose) => del(`/records/${id}/photos/${pose}`),
+});
 
 const LIST_META = {
   anamnese: { type: 'anamnese', title: 'Anamnese', desc: 'Fichas de anamnese: informações clínicas, histórico de saúde e hábitos de vida.' },
@@ -58,7 +71,13 @@ export async function recordsListPage(view, [kind]) {
 }
 
 // ======================= Visualização =======================
-export function renderRecordData(type, data) {
+export function renderRecordData(type, data, { prev = null, photos = null } = {}) {
+  if (type === 'avaliacao' && data.area === 'fisica') {
+    return [h('div', { class: 'area-tag' }, icon('activity', 14), `${data.tipo || 'Avaliação'} · Avaliação física (composição corporal)`),
+      resultView(data.fisica || {}, prev), h('h4', { class: 'view-section' }, 'Medidas'), measuresTables(data.fisica || {}, prev),
+      photos?.length ? [h('h4', { class: 'view-section' }, 'Fotos'), photosView(photos)] : null,
+      data.observacoes_fisica ? [h('h4', { class: 'view-section' }, 'Observações e orientações'), h('p', { style: { whiteSpace: 'pre-wrap' } }, data.observacoes_fisica)] : null];
+  }
   const out = []; let section = null; let dl = null;
   const flush = () => { if (dl && dl.childNodes.length) out.push(section, dl); };
   if (data.area && areaLabel(data.area)) out.push(h('div', { class: 'area-tag' }, icon('activity', 14), `Área de atuação: ${areaLabel(data.area)}`));
@@ -75,7 +94,18 @@ export function renderRecordData(type, data) {
 export async function recordViewPage(view, [id]) {
   const r = await get(`/records/${id}`);
   const p = await get(`/patients/${r.patient_id}`);
-  const title = r.type === 'evolucao' ? `Evolução — sessão nº ${r.seq}` : r.type === 'avaliacao' ? r.data.tipo || 'Avaliação' : LABELS.record[r.type];
+  const title = r.type === 'evolucao' ? `Evolução — sessão nº ${r.seq}` : r.type === 'avaliacao' ? (isFisica(r) ? `Avaliação física · ${r.data.tipo || 'Avaliação'}` : r.data.tipo || 'Avaliação') : LABELS.record[r.type];
+  let extra = {};
+  if (isFisica(r)) {
+    const [list, photos] = await Promise.all([get(`/records${qs({ type: 'avaliacao', patient_id: r.patient_id, full: 1 })}`), get(`/records/${r.id}/photos`).catch(() => [])]);
+    extra = { prev: previousFisica(list, r), photos };
+  }
+  const sendWa = async () => {
+    const text = summaryText(r.data.fisica || {}, p.name, r.record_date, extra.prev);
+    const ok = await confirmDialog(text, { title: `Enviar para o WhatsApp de ${p.name.split(' ')[0]}`, okLabel: 'Enviar' });
+    if (!ok) return;
+    try { await post(`/records/${r.id}/whatsapp`, { text }); toast('Avaliação enviada pelo WhatsApp'); } catch (e) { toast(e.message, 'error'); }
+  };
   const remove = async () => {
     const reason = await confirmDialog('O registro será removido do prontuário, mas permanece guardado no histórico de auditoria (guarda legal).', { title: 'Excluir registro', okLabel: 'Excluir', danger: true, input: { label: 'Motivo da exclusão' } });
     if (reason === null) return;
@@ -97,16 +127,17 @@ export async function recordViewPage(view, [id]) {
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: showVersions }, icon('history', 16), 'Versões'),
         h('button', { class: 'btn', onclick: () => openPrint('registro', { id }) }, icon('printer', 16), 'PDF'),
+        isFisica(r) ? h('button', { class: 'btn', title: 'Envia o resumo do resultado para o celular do paciente', onclick: sendWa }, icon('send', 16), 'Enviar ao paciente') : null,
         r.type === 'plano' ? h('button', { class: 'btn', title: 'O paciente assina o plano pelo celular', onclick: () => requestSignature(p, 'plano', r.id) }, icon('edit', 16), 'Assinatura do paciente') : null,
         h('button', { class: 'btn', onclick: remove }, icon('trash', 16)),
         h('button', { class: 'btn primary', onclick: () => go(`#/registro/${id}/editar`) }, icon('edit', 16), 'Editar'))),
-    h('div', { class: 'card' }, h('div', { class: 'card-body' }, renderRecordData(r.type, r.data))));
+    h('div', { class: 'card' }, h('div', { class: 'card-body' }, renderRecordData(r.type, r.data, extra))));
 }
 
 // ======================= Edição =======================
 export async function recordEditPage(view, params) {
   let rec; let type; let patientId;
-  if (params.length === 2) { [type, patientId] = params; rec = { record_date: today(), data: {} }; }
+  if (params.length >= 2) { [type, patientId] = params; rec = { record_date: today(), data: params[2] === 'fisica' ? { area: 'fisica' } : {} }; }
   else { rec = await get(`/records/${params[0]}`); type = rec.type; patientId = rec.patient_id; }
   const p = await get(`/patients/${patientId}`);
   const isNew = !rec.id;
@@ -132,7 +163,7 @@ export async function recordEditPage(view, params) {
   let areaIn = null;
   if (type === 'avaliacao' || type === 'evolucao') {
     let def = rec.data.area || '';
-    if (isNew) {
+    if (isNew && !def) {
       const [avs, evs] = await Promise.all([get(`/records${qs({ type: 'avaliacao', patient_id: p.id, full: 1 })}`), type === 'evolucao' ? get(`/records${qs({ type: 'evolucao', patient_id: p.id, full: 1 })}`) : []]);
       def = evs.find((x) => x.data.area)?.data.area || avs.find((x) => x.data.area)?.data.area || '';
     }
@@ -144,7 +175,22 @@ export async function recordEditPage(view, params) {
   let carry = { ...rec.data };
   let form = buildForm(schemaFor(type, { area: currentArea() }), rec.data);
   const formBox = h('div', null, form);
-  const rebuild = (values) => { carry = { ...carry, ...values }; form = buildForm(schemaFor(type, { area: currentArea() }), carry); formBox.replaceChildren(form); };
+  // avaliação física: editor em abas (dados gerais, dobras, perímetros, fotos, resultado)
+  let bc = null; let allAvs = null;
+  const ensureBody = async () => {
+    if (type !== 'avaliacao' || currentArea() !== 'fisica') return;
+    if (!bc) {
+      allAvs = allAvs || await get(`/records${qs({ type: 'avaliacao', patient_id: p.id, full: 1 })}`);
+      const prev = previousFisica(allAvs, { id: rec.id || 0, record_date: rec.record_date || today() });
+      const last = prev?.data.fisica || {};
+      const ageAt = p.birth_date ? age(p.birth_date) : '';
+      bc = bodyEditor(rec.data.fisica ? { ...rec.data.fisica, observacoes_fisica: rec.data.observacoes_fisica } : {},
+        { defaults: { sexo: last.sexo || '', idade: ageAt || last.idade || '', altura: last.altura || '', protocolo: last.protocolo || 'jp3' }, photosApi: rec.id ? photosApi(rec.id) : null, prev });
+    }
+    formBox.append(bc.el);
+  };
+  const rebuild = (values) => { carry = { ...carry, ...values }; form = buildForm(schemaFor(type, { area: currentArea() }), carry); formBox.replaceChildren(form); ensureBody(); };
+  await ensureBody();
   if (areaIn) areaIn.addEventListener('change', () => { rebuild(form.getValues()); toast(currentArea() ? `Ficha ${areaLabel(currentArea())} adicionada` : 'Ficha específica removida'); });
   const tools = [];
   if (type === 'evolucao' && last) {
@@ -165,9 +211,15 @@ export async function recordEditPage(view, params) {
     if (!dateIn.value) return toast('Informe a data', 'error');
     const data = form.getValues();
     if (areaIn) data.area = currentArea();
+    const fis = type === 'avaliacao' && data.area === 'fisica' && bc;
+    if (fis) { const err = bc.validate(); if (err) return toast(err, 'error'); Object.assign(data, bc.getValues()); }
     const body = { record_date: dateIn.value, data, seq: seqIn?.value, status: statusIn?.value, title: type === 'avaliacao' ? [data.tipo, areaLabel(data.area)].filter(Boolean).join(' · ') : null };
     try {
-      if (isNew) { const r = await post('/records', { ...body, type, patient_id: p.id }); toast('Registro salvo'); go(`#/registro/${r.id}`); }
+      if (isNew) {
+        const r = await post('/records', { ...body, type, patient_id: p.id });
+        if (fis) await bc.flushPhotos(photosApi(r.id)).catch((e) => toast(`Avaliação salva, mas uma foto não foi enviada: ${e.message}`, 'error'));
+        toast('Registro salvo'); go(`#/registro/${r.id}`);
+      }
       else { await put(`/records/${rec.id}`, body); toast('Alterações salvas (versão anterior preservada)'); go(`#/registro/${rec.id}`); }
     } catch (e) { toast(e.message, 'error'); }
   };
@@ -183,7 +235,7 @@ export async function recordEditPage(view, params) {
       h('div', null, h('a', { class: 'crumb', href: isNew ? `#/pacientes/${p.id}/${TAB_OF[type]}` : `#/registro/${rec.id}` }, `← ${p.name}`),
         h('h1', null, `${isNew ? NEW_LABEL[type] : 'Editar ' + LABELS.record[type].toLowerCase()}`), h('p', null, p.name)),
       h('div', { class: 'row' }, tools)),
-    personal,
+    personal || '',
     h('div', { class: 'card' },
       h('div', { class: 'card-body stack' },
         h('div', { class: 'form-grid cols-3' }, head),
@@ -197,10 +249,12 @@ export async function recordEditPage(view, params) {
 export async function recordTab(body, p, type) {
   const rows = await get(`/records${qs({ type, patient_id: p.id, full: 1 })}`);
   const addBtn = h('button', { class: 'btn primary', onclick: () => go(`#/registro/${type}/novo/${p.id}`) }, icon('plus', 16), NEW_LABEL[type]);
-  if (!rows.length) { body.append(h('div', { class: 'card' }, empty(`Nenhum registro de ${LABELS.record[type].toLowerCase()} para este paciente.`, addBtn))); return; }
-  body.append(h('div', { class: 'row', style: { justifyContent: 'flex-end', marginBottom: '12px' } }, addBtn));
+  const fisBtn = type === 'avaliacao' ? h('button', { class: 'btn', onclick: () => go(`#/registro/avaliacao/novo/${p.id}/fisica`) }, icon('activity', 16), 'Nova avaliação física') : null;
+  if (!rows.length) { body.append(h('div', { class: 'card' }, empty(`Nenhum registro de ${LABELS.record[type].toLowerCase()} para este paciente.`, h('div', { class: 'row', style: { justifyContent: 'center' } }, fisBtn, addBtn)))); return; }
+  body.append(h('div', { class: 'row', style: { justifyContent: 'flex-end', marginBottom: '12px' } }, fisBtn, addBtn));
   for (const r of rows) {
     const title = type === 'avaliacao' ? [r.data.tipo || 'Avaliação', areaLabel(r.data.area)].filter(Boolean).join(' · ') : LABELS.record[type];
+    const extra = isFisica(r) ? { prev: previousFisica(rows, r) } : {};
     body.append(h('div', { class: 'card', style: { marginBottom: '14px', opacity: r.status === 'substituido' ? 0.8 : 1 } },
       h('div', { class: 'card-head' },
         h('div', null, h('div', { class: 'row' }, h('h2', null, `${title} — ${fmtDate(r.record_date)}`), type === 'plano' ? badge(r.status, 'plano') : null),
@@ -209,7 +263,7 @@ export async function recordTab(body, p, type) {
           h('button', { class: 'btn sm', onclick: () => openPrint('registro', { id: r.id }) }, icon('printer', 15), 'PDF'),
           h('button', { class: 'btn sm', onclick: () => go(`#/registro/${r.id}`) }, icon('eye', 15), 'Abrir'),
           h('button', { class: 'btn sm', onclick: () => go(`#/registro/${r.id}/editar`) }, icon('edit', 15), 'Editar'))),
-      h('div', { class: 'card-body' }, renderRecordData(type, r.data))));
+      h('div', { class: 'card-body' }, renderRecordData(type, r.data, extra))));
   }
 }
 

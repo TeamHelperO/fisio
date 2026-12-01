@@ -451,6 +451,16 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     } catch (e) { console.error('WhatsApp: confirmação do agendamento', clinic?.id, e.message); return null; }
   }
 
+  // mensagem avulsa para o paciente (ex.: resultado da avaliação física), assinada com o nome da clínica
+  async function sendToPatient(clinic, phone, text) {
+    const a = await account(clinic.id);
+    if (a?.state !== 'open') throw new HttpError(400, 'Conecte o WhatsApp da clínica em Configurações → WhatsApp.');
+    const number = waNumber(phone);
+    if (!number) throw new HttpError(400, 'O paciente não tem celular válido no cadastro.');
+    const { clinica } = await clinicVars();
+    await evo.sendText(a.instance, number, `${text}\n\n— ${clinica}`);
+  }
+
   // botão "Enviar lembretes agora": roda só para esta clínica e explica o resultado
   route('POST', '/api/whatsapp/run', async (ctx) => {
     requireRole(ctx.user, ['admin']);
@@ -462,7 +472,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     return { enviados: r.sent, falhas: r.failed, ...diag };
   });
 
-  return { sweep, welcome };
+  return { sweep, welcome, sendToPatient };
 };
 module.exports.intent = intent;
 module.exports.waNumber = waNumber;

@@ -1,0 +1,78 @@
+/* Avaliação física / composição corporal (sistema e PDF) */
+.bc-editor .bc-tabs { margin-bottom: 16px; }
+.bc-tabs a { cursor: pointer; user-select: none; }
+.bc-pane { min-height: 200px; }
+
+.bc-folds { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.bc-fold { display: grid; grid-template-columns: 1fr 90px auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border, #cfe3dc); border-radius: 10px; font-size: 13.5px; }
+.bc-fold small { color: var(--muted, #557069); }
+.bc-fold.used { border-color: #06D6A0; background: rgba(6, 214, 160, .08); }
+.bc-fold.used span { font-weight: 700; }
+
+/* mapa do corpo com os perímetros */
+.bc-map { position: relative; width: 100%; max-width: 720px; margin: 0 auto; aspect-ratio: 720 / 440; }
+.bc-map-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bc-pt { position: absolute; width: 30%; display: flex; align-items: center; gap: 6px; transform: translateY(-50%); font-size: 13px; }
+.bc-pt.left { left: 0; }
+.bc-pt.right { right: 0; }
+.bc-pt.right .input, .bc-pt.right b { order: 1; } .bc-pt.right small { order: 2; } .bc-pt.right span { order: 3; }
+.bc-pt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bc-pt.left span { text-align: right; }
+.bc-pt span { font-weight: 600; color: var(--text, #10231f); white-space: nowrap; }
+.bc-pt .input { width: 72px; padding: 5px 6px; text-align: center; flex: none; }
+.bc-pt small { color: var(--muted, #557069); flex: none; }
+.bc-pt b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .bc-map { aspect-ratio: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bc-map-svg { display: none; }
+  .bc-pt { position: static; width: auto; transform: none; flex-direction: row !important; flex-wrap: wrap; border: 1px solid var(--border, #cfe3dc); border-radius: 10px; padding: 8px; }
+  .bc-pt.left span { text-align: left; }
+  .bc-pt span { flex: 0 0 100%; order: -1 !important; text-align: left !important; overflow: visible; white-space: normal; }
+}
+
+/* fotos */
+.bc-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.bc-photo { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.bc-photo-box { aspect-ratio: 3 / 4; border: 2px dashed var(--border-strong, #9fcfc0); border-radius: 12px; display: grid; place-items: center; cursor: pointer; overflow: hidden; color: var(--muted, #557069); font-weight: 600; background: var(--surface-2, #f4faf8); }
+.bc-photo-box:hover { border-color: #06D6A0; }
+.bc-photo img { width: 100%; height: 100%; object-fit: cover; }
+.bc-photos.view .bc-photo img { aspect-ratio: 3 / 4; border-radius: 10px; border: 1px solid var(--border, #cfe3dc); }
+.bc-photos.view figcaption { text-align: center; font-size: 12px; color: var(--muted, #557069); }
+
+/* resultado */
+.bc-result { display: flex; flex-direction: column; gap: 14px; }
+.bc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.bc-stat { border: 1px solid var(--border, #cfe3dc); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; background: var(--surface, #fff); }
+.bc-stat span { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #557069); font-weight: 600; }
+.bc-stat b { font-size: 26px; font-weight: 800; color: var(--text, #10231f); font-variant-numeric: tabular-nums; }
+.bc-stat b small { font-size: 14px; font-weight: 600; color: var(--muted, #557069); }
+.bc-stat i { font-style: normal; font-size: 12.5px; color: var(--muted, #557069); }
+.bc-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bc-panel { border: 1px solid var(--border, #cfe3dc); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--surface, #fff); }
+.bc-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bc-panel-head h4 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, #557069); }
+.bc-value { display: flex; align-items: center; gap: 8px; }
+.bc-value b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bc-tag { color: #fff; font-weight: 700; font-size: 12px; padding: 3px 9px; border-radius: 999px; text-shadow: 0 1px 1px rgba(0,0,0,.18); }
+.bc-imc, .bc-gauge { width: 100%; height: auto; max-height: 230px; }
+.bc-note { color: var(--muted, #557069); font-size: 11.5px; }
+.bc-line { font-size: 13.5px; }
+.bc-line small { color: var(--muted, #557069); }
+@media (max-width: 760px) { .bc-panels { grid-template-columns: 1fr; } .bc-stats { grid-template-columns: 1fr 1fr; } .bc-stat b { font-size: 21px; } }
+
+/* tabelas de medidas */
+.bc-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.bc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bc-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #557069); border-bottom: 1px solid var(--border, #cfe3dc); padding: 6px 6px; }
+.bc-table td + td { white-space: nowrap; }
+.bc-table td { padding: 5px 6px; border-bottom: 1px solid var(--border, #e3efea); font-variant-numeric: tabular-nums; }
+.bc-delta { color: var(--muted, #557069); white-space: nowrap; }
+
+/* impressão */
+@media print {
+  .bc-result, .bc-panel, .bc-tables, .bc-photos { break-inside: avoid; page-break-inside: avoid; }
+  .bc-stat b { font-size: 20px; }
+  .bc-imc, .bc-gauge { max-height: 170px; }
+}
+.page .bc-stat b { font-size: 20px; }
+.page .bc-photos { grid-template-columns: repeat(4, 1fr); }

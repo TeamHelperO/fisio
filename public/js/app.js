@@ -257,6 +257,7 @@ const ROUTES = [
   [/^pacientes\/(\d+)(?:\/(\w+))?$/, () => patientPage],
   [/^(anamnese|avaliacoes|planos|evolucoes)$/, () => recordsListPage, true],
   [/^registro\/(anamnese|avaliacao|plano|evolucao)\/novo\/(\d+)$/, () => recordEditPage, true],
+  [/^registro\/(avaliacao)\/novo\/(\d+)\/(fisica)$/, () => recordEditPage, true],
   [/^registro\/(\d+)\/editar$/, () => recordEditPage, true],
   [/^registro\/(\d+)$/, () => recordViewPage, true],
   [/^exercicios$/, () => exercisesPage, true],
