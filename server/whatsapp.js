@@ -1,18 +1,34 @@
 'use strict';
-// WhatsApp da clínica (Evolution API): conexão por QR Code, lembretes automáticos de consulta
-// (48 h, 24 h, 3 h e 1 h antes) e confirmação pelo paciente respondendo SIM ou NÃO.
+// WhatsApp da clínica (Evolution API): conexão por QR Code, mensagem de confirmação + boas-vindas ao agendar,
+// lembretes automáticos de consulta e confirmação pelo paciente respondendo SIM ou NÃO.
 //
-// Lembretes: sweep() roda a cada poucos minutos (cron externo, ou o servidor local). Para cada consulta futura,
-// envia o lembrete da menor antecedência ligada que já "venceu" — quem marca com 20 h de antecedência recebe só o de 24 h.
-// Cada (consulta, antecedência) é registrado em wa_reminders antes do envio, então nunca sai duas vezes.
+// Lembretes: sweep() roda a cada poucos minutos (cron externo, ou o servidor local). Dois modos:
+//  - "fixo" (padrão): os lembretes saem em horários fixos escolhidos pela clínica — consultas antes do corte (12:00)
+//    recebem no horário da manhã (07:00), as demais no horário da tarde (12:00) — no dia, 1 dia antes e/ou 2 dias antes;
+//  - "antecedencia": 48 h, 24 h, 3 h e 1 h antes do horário da consulta.
+// Em ambos sai só o lembrete mais próximo que já "venceu". Cada (consulta, lembrete) é registrado em wa_reminders
+// antes do envio, então nunca sai duas vezes. Códigos em wa_reminders.offset_h: 0 = confirmação do agendamento,
+// 1000+N = horário fixo N dias antes, demais = horas de antecedência.
 const crypto = require('crypto');
 const { sql, q, als, currentSql, withClinic, getClinic } = require('./core');
 const { HttpError } = require('./http');
 const evo = require('./evolution');
 
 const OFFSETS = [48, 24, 3, 1];
+const DAYS = [0, 1, 2]; // horário fixo: no dia, 1 dia antes, 2 dias antes
+const WELCOME = 0; const FIXED = 1000;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const LATE_MS = 3 * 3600e3; // horário fixo: lembrete que atrasou mais de 3 h (agendador parado) não sai mais
 const DEFAULTS = {
   enabled: false,
+  mode: 'fixo',
+  fixed: { morning: '07:00', afternoon: '12:00', cutoff: '12:00' },
+  days: {
+    0: { on: true, ask: true, text: 'Olá, {paciente}! Lembrando que hoje você tem consulta na {clinica} às {hora}.\nEndereço: {endereco}' },
+    1: { on: false, ask: true, text: 'Olá, {paciente}! Sua consulta na {clinica} é amanhã, {data}, às {hora}.' },
+    2: { on: false, ask: true, text: 'Olá, {paciente}! Passando para lembrar da sua consulta na {clinica} em {dia_semana}, {data}, às {hora}.' },
+  },
+  welcome: { on: true, text: 'Olá, {paciente}! Seja muito bem-vindo(a) à {clinica}! 😊\n\nSeu agendamento está confirmado para {dia_semana}, {data}, às {hora}.\nEndereço: {endereco}\n\nQualquer dúvida, é só responder esta mensagem.' },
   quiet: true, // não envia entre 22h e 6h (horário da clínica)
   reminders: {
     48: { on: false, ask: true, text: 'Olá, {paciente}! Passando para lembrar da sua consulta na {clinica} em {dia_semana}, {data}, às {hora}.' },
@@ -61,7 +77,21 @@ function phoneKey(digits) {
   return d;
 }
 
-function render(text, vars) { return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] ?? '' : m)).trim(); }
+// troca as variáveis; linhas de rótulo que ficaram vazias (ex.: "Endereço: " sem endereço cadastrado) somem
+function render(text, vars) {
+  return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] ?? '' : m))
+    .split('\n').filter((l) => !/^[^:\n]{1,30}:\s*$/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+const addDays = (day, n) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+// horário fixo: qual lembrete (dias antes) está no horário para esta consulta; null se nenhum
+function fixedDue(cfg, ap, tz, nowMs) {
+  const day = ap.start.slice(0, 10); const at = ap.start.slice(11, 16) < cfg.fixed.cutoff ? cfg.fixed.morning : cfg.fixed.afternoon;
+  for (const k of DAYS.filter((x) => cfg.days[x].on)) { // do mais próximo (no dia) para o mais distante
+    const local = `${addDays(day, -k)}T${at}`; const ms = localToMs(local, tz);
+    if (ms <= nowMs) return { k, local, ms };
+  }
+  return null;
+}
 // "sim" / "não" na resposta do paciente (ignora acentos, maiúsculas, pontuação e emojis de positivo)
 function intent(text) {
   const t = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s👍👎]/gu, ' ').trim();
@@ -83,6 +113,9 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     let saved = {}; try { saved = r ? JSON.parse(r.value) : {}; } catch { /* inválido */ }
     const out = { ...DEFAULTS, ...saved, reminders: {} };
     for (const h of OFFSETS) out.reminders[h] = { ...DEFAULTS.reminders[h], ...(saved.reminders?.[h] || {}) };
+    out.fixed = { ...DEFAULTS.fixed, ...(saved.fixed || {}) };
+    out.days = {}; for (const k of DAYS) out.days[k] = { ...DEFAULTS.days[k], ...(saved.days?.[k] || {}) };
+    out.welcome = { ...DEFAULTS.welcome, ...(saved.welcome || {}) };
     return out;
   }
   async function clinicVars() {
@@ -100,7 +133,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     const a = await account(ctx.clinic.id);
     const cfg = await loadCfg();
     return { available: evo.enabled(), connected: a?.state === 'open', state: a?.state || null, label: a?.label || null, phone: a?.phone || null, connected_at: a?.connected_at || null,
-      settings: cfg, defaults: DEFAULTS, vars: VARS, offsets: OFFSETS };
+      settings: cfg, defaults: DEFAULTS, vars: VARS, offsets: OFFSETS, days: DAYS };
   }
   route('GET', '/api/whatsapp', async (ctx) => { requireRole(ctx.user, ['admin']); return status(ctx); });
 
@@ -190,11 +223,30 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
       const r = b.reminders?.[h] || {}; const c = cur.reminders[h];
       out.reminders[h] = { on: r.on === undefined ? c.on : !!r.on, ask: r.ask === undefined ? c.ask : !!r.ask, text: txt(r.text, `Lembrete de ${h} h`, c.text) };
     }
+    out.mode = b.mode === undefined ? cur.mode : b.mode === 'antecedencia' ? 'antecedencia' : 'fixo';
+    const time = (v, label, fallback) => {
+      if (v === undefined) return fallback;
+      const t = String(v ?? '').trim();
+      if (!TIME_RE.test(t)) throw new HttpError(400, `${label}: informe um horário no formato 07:00`);
+      return t;
+    };
+    const bf = b.fixed || {};
+    out.fixed = { morning: time(bf.morning, 'Horário da manhã', cur.fixed.morning), afternoon: time(bf.afternoon, 'Horário da tarde', cur.fixed.afternoon), cutoff: time(bf.cutoff, 'Horário de corte', cur.fixed.cutoff) };
+    if (out.fixed.morning >= out.fixed.cutoff) throw new HttpError(400, 'O envio das consultas da manhã precisa ser antes do horário de corte (ex.: 07:00 com corte às 12:00).');
+    out.days = {};
+    for (const k of DAYS) {
+      const r = b.days?.[k] || {}; const c = cur.days[k];
+      out.days[k] = { on: r.on === undefined ? c.on : !!r.on, ask: r.ask === undefined ? c.ask : !!r.ask, text: txt(r.text, k ? `Lembrete de ${k} dia(s) antes` : 'Lembrete do dia', c.text) };
+    }
+    const bw = b.welcome || {};
+    out.welcome = { on: bw.on === undefined ? cur.welcome.on : !!bw.on, text: txt(bw.text, 'Confirmação do agendamento', cur.welcome.text) };
     out.ask_text = txt(b.ask_text, 'Pedido de confirmação', cur.ask_text);
     out.confirm_reply = txt(b.confirm_reply, 'Resposta ao confirmar', cur.confirm_reply);
     out.cancel_reply = txt(b.cancel_reply, 'Resposta ao desmarcar', cur.cancel_reply);
     await q.run("INSERT INTO settings(key,value) VALUES ('whatsapp',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(out));
-    await audit(ctx, 'alterou_lembretes_whatsapp', 'settings', null, null, { ligado: out.enabled, lembretes: OFFSETS.filter((h) => out.reminders[h].on).map((h) => `${h}h`) });
+    await audit(ctx, 'alterou_lembretes_whatsapp', 'settings', null, null, { ligado: out.enabled, modo: out.mode, boas_vindas: out.welcome.on,
+      lembretes: out.mode === 'fixo' ? DAYS.filter((k) => out.days[k].on).map((k) => (k ? `${k}d antes` : 'no dia')) : OFFSETS.filter((h) => out.reminders[h].on).map((h) => `${h}h`),
+      ...(out.mode === 'fixo' ? { manha: out.fixed.morning, tarde: out.fixed.afternoon, corte: out.fixed.cutoff } : {}) });
     return out;
   });
 
@@ -206,10 +258,15 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     if (!number) throw new HttpError(400, 'Informe um celular com DDD.');
     await checkRate(`watest|${ctx.clinic.id}`); await failRate(`watest|${ctx.clinic.id}`, 10, 60); // até 10 testes por hora
     const cfg = await loadCfg();
-    const h = OFFSETS.find((x) => cfg.reminders[x].on) || 24;
-    const d = new Date(Date.now() + h * 3600e3); const loc = localAt(d.getTime(), ctx.clinic.timezone || 'America/Sao_Paulo');
+    const tz = ctx.clinic.timezone || 'America/Sao_Paulo';
+    const kind = ctx.body?.kind === 'boas_vindas' ? 'boas_vindas' : 'lembrete';
+    let rem; let ahead;
+    if (kind === 'boas_vindas') { rem = { text: cfg.welcome.text, ask: false }; ahead = 3 * 86400e3; }
+    else if (cfg.mode === 'fixo') { const k = DAYS.find((x) => cfg.days[x].on) ?? 0; rem = cfg.days[k]; ahead = k * 86400e3 + 2 * 3600e3; }
+    else { const h = OFFSETS.find((x) => cfg.reminders[x].on) || 24; rem = cfg.reminders[h]; ahead = h * 3600e3; }
+    const loc = localAt(Date.now() + ahead, tz);
     const vars = apptVars({ start: loc, patient_name: 'Maria Exemplo', professional_name: ctx.user.name }, await clinicVars());
-    const text = `${render(cfg.reminders[h].text, vars)}${cfg.reminders[h].ask ? `\n\n${render(cfg.ask_text, vars)}` : ''}\n\n(mensagem de teste)`;
+    const text = `${render(rem.text, vars)}${rem.ask ? `\n\n${render(cfg.ask_text, vars)}` : ''}\n\n(mensagem de teste)`;
     await evo.sendText(a.instance, number, text);
     return { ok: true, text };
   });
@@ -290,11 +347,12 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     const due = await inClinic(async () => {
       const cfg = await loadCfg();
       if (!cfg.enabled) { if (diag) diag.desligado = true; return []; }
-      const on = OFFSETS.filter((h) => cfg.reminders[h].on).sort((x, y) => x - y);
+      const fixed = cfg.mode === 'fixo';
+      const on = fixed ? DAYS.filter((k) => cfg.days[k].on) : OFFSETS.filter((h) => cfg.reminders[h].on).sort((x, y) => x - y);
       if (!on.length) { if (diag) diag.nenhum_horario = true; return []; }
       if (cfg.quiet) { const hr = Number(partsAt(nowMs, tz).hour); if (hr >= 22 || hr < 6) { if (diag) diag.horario_silencio = true; return []; } }
-      const from = localAt(nowMs, tz); const to = localAt(nowMs + (Math.max(...on) * 3600e3) + 60e3, tz);
-      const rows = await q.all(`SELECT a.id, a.start, a.status, p.name patient_name, p.phone, u.name professional_name FROM appointments a
+      const from = localAt(nowMs, tz); const to = fixed ? `${addDays(from.slice(0, 10), Math.max(...on))}T23:59` : localAt(nowMs + (Math.max(...on) * 3600e3) + 60e3, tz);
+      const rows = await q.all(`SELECT a.id, a.start, a.status, a.created_at, p.name patient_name, p.phone, u.name professional_name FROM appointments a
         JOIN patients p ON p.id=a.patient_id LEFT JOIN users u ON u.id=a.professional_id
         WHERE a.start > ? AND a.start <= ? AND a.status IN ('agendado','confirmado') ORDER BY a.start LIMIT 500`, from, to);
       const base = await clinicVars();
@@ -303,18 +361,29 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
         if (out.length >= budget) break;
         const left = (localToMs(ap.start, tz) - nowMs) / 3600e3;
         if (left <= 0) continue;
-        const h = on.find((x) => x >= left); // menor antecedência ligada que já chegou
-        if (!h) { note('fora_do_horario'); continue; }
+        let h; let rem;
+        if (fixed) {
+          const due = fixedDue(cfg, ap, tz, nowMs);
+          if (!due) { note('fora_do_horario'); continue; }
+          // marcada depois do horário do lembrete (já recebeu a confirmação do agendamento) ou agendador parado há horas
+          if (String(ap.created_at || '').replace(' ', 'T').slice(0, 16) > due.local) { note('marcado_depois'); continue; }
+          if (nowMs - due.ms > LATE_MS) { note('atrasado'); continue; }
+          h = FIXED + due.k; rem = cfg.days[due.k];
+        } else {
+          h = on.find((x) => x >= left); // menor antecedência ligada que já chegou
+          if (!h) { note('fora_do_horario'); continue; }
+          rem = cfg.reminders[h];
+        }
         const number = waNumber(ap.phone);
         if (!number) { note('sem_celular'); continue; }
-        const ask = cfg.reminders[h].ask && ap.status === 'agendado';
+        const ask = rem.ask && ap.status === 'agendado';
         const claim = await q.get(`INSERT INTO wa_reminders(appointment_id, offset_h, phone, phone_key, ask) VALUES (?,?,?,?,?)
           ON CONFLICT (appointment_id, offset_h) DO UPDATE SET status='enviando', attempts=wa_reminders.attempts+1, error=NULL
             WHERE wa_reminders.status='falhou' AND wa_reminders.attempts < 3
           RETURNING id`, ap.id, h, number, phoneKey(number), ask);
         if (!claim) { note('ja_enviado'); continue; }
         const vars = apptVars(ap, base);
-        out.push({ id: claim.id, number, text: `${render(cfg.reminders[h].text, vars)}${ask ? `\n\n${render(cfg.ask_text, vars)}` : ''}` });
+        out.push({ id: claim.id, number, text: `${render(rem.text, vars)}${ask ? `\n\n${render(cfg.ask_text, vars)}` : ''}` });
       }
       return out;
     });
@@ -351,6 +420,37 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     return out;
   }
 
+  // ---------- confirmação do agendamento + boas-vindas (logo depois de marcar) ----------
+  // Chamado pela agenda e pelo agendamento online. Nunca derruba o agendamento: erros ficam no histórico.
+  async function welcome(clinic, apptId) {
+    try {
+      if (!apptId || !evo.enabled() || clinicAccess(clinic).mode !== 'full') return null;
+      const a = (await currentSql().unsafe("SELECT * FROM saas.clinic_whatsapp WHERE clinic_id=$1 AND state='open'", [clinic.id]))[0];
+      if (!a) return null;
+      const tz = clinic.timezone || 'America/Sao_Paulo';
+      const inClinic = (fn) => (als.getStore()?.clinic?.id === clinic.id ? fn() : withClinic(clinic, fn));
+      const m = await inClinic(async () => {
+        const cfg = await loadCfg();
+        if (!cfg.enabled || !cfg.welcome.on) return null;
+        const ap = await q.get(`SELECT a.id, a.start, a.status, p.name patient_name, p.phone, u.name professional_name FROM appointments a
+          JOIN patients p ON p.id=a.patient_id LEFT JOIN users u ON u.id=a.professional_id WHERE a.id=?`, apptId);
+        if (!ap || !['agendado', 'confirmado'].includes(ap.status) || ap.start <= localAt(Date.now(), tz)) return null;
+        const number = waNumber(ap.phone);
+        if (!number) return null;
+        const claim = await q.get(`INSERT INTO wa_reminders(appointment_id, offset_h, phone, phone_key, ask) VALUES (?,?,?,?,false)
+          ON CONFLICT (appointment_id, offset_h) DO NOTHING RETURNING id`, ap.id, WELCOME, number, phoneKey(number));
+        if (!claim) return null;
+        return { id: claim.id, number, text: render(cfg.welcome.text, apptVars(ap, await clinicVars())) };
+      });
+      if (!m) return null;
+      let res;
+      try { const r = await evo.sendText(a.instance, m.number, m.text); res = { ok: true, jid: r.jid, msg: r.id }; } catch (e) { res = { ok: false, error: e.message }; }
+      await inClinic(() => (res.ok ? q.run("UPDATE wa_reminders SET status='enviado', jid=?, msg_id=?, sent_at=saas.now_local() WHERE id=?", res.jid, res.msg, m.id)
+        : q.run("UPDATE wa_reminders SET status='falhou', error=?, attempts=3 WHERE id=?", String(res.error).slice(0, 300), m.id)));
+      return res.ok;
+    } catch (e) { console.error('WhatsApp: confirmação do agendamento', clinic?.id, e.message); return null; }
+  }
+
   // botão "Enviar lembretes agora": roda só para esta clínica e explica o resultado
   route('POST', '/api/whatsapp/run', async (ctx) => {
     requireRole(ctx.user, ['admin']);
@@ -362,7 +462,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     return { enviados: r.sent, falhas: r.failed, ...diag };
   });
 
-  return { sweep };
+  return { sweep, welcome };
 };
 module.exports.intent = intent;
 module.exports.waNumber = waNumber;

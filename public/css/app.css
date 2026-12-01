@@ -440,6 +440,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .wa-dot { width: 8px; height: 8px; border-radius: 50%; background: #25d366; box-shadow: 0 0 0 3px rgba(37,211,102,.2); }
 .wa-phone { font-size: 18px; font-weight: 700; color: var(--text); letter-spacing: .2px; }
 .wa-disconnect { color: var(--danger) !important; margin-left: auto; }
+.wa-sub { margin: 0; font-size: 15px; font-weight: 700; }
+.wa-times { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; }
+.wa-times .field { margin: 0; }
+.wa-time-rule { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .wa-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #fff; }
 .wa-name { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--text); }
 .wa-rename { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 3px; border-radius: 6px; display: inline-grid; place-items: center; }

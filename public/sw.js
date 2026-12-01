@@ -1,7 +1,7 @@
 // Service worker da Fision (PWA).
 // Guarda apenas a "casca" do aplicativo (HTML, CSS, JS e ícones) para abrir rápido e funcionar como app instalado.
 // Dados de pacientes e respostas da API NUNCA são guardados no aparelho (/api/* passa direto pela rede).
-const VERSION = 'fisio-v22';
+const VERSION = 'fisio-v23';
 const SHELL = [
   '/app', '/app.html', '/css/app.css', '/favicon.svg', '/img/fision-mark.svg', '/img/fision-logo.svg', '/fonts/inter-latin-var.woff2', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png',

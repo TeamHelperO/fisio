@@ -936,6 +936,8 @@ route('POST', '/api/appointments', async (ctx) => {
     await audit(ctx, 'criou', 'appointment', ids[0], p.id, { start: a.start, repeticoes: repeat, pagamento: payment });
     return { ids, link_charge: isLink(payment) ? await linkChargeForAppointment(ctx, ids[0], payment) : null };
   });
+  // WhatsApp: confirmação do agendamento + boas-vindas (numa série, só pela primeira sessão)
+  await whatsapp.welcome(ctx.clinic, created.ids[0]);
   return withPayLink(ctx, created);
 });
 route('PUT', '/api/appointments/:id', async (ctx) => {
@@ -1498,12 +1500,13 @@ route('POST', '/api/public/booking/:slug', async (ctx) => {
     if (cfg.mode === 'automatico') {
       const apptId = await acceptBooking(ctx, reqId, null, { auto: true });
       await audit(ctx, 'agendou_online', 'appointment', apptId, null, { horario: start });
-      return { status: 'aceito', cfg, prof, reqId };
+      return { status: 'aceito', cfg, prof, reqId, apptId };
     }
     await audit(ctx, 'pedido_agendamento_online', 'booking_request', reqId, null, { horario: start });
     return { status: 'pendente', cfg, prof, reqId };
   });
   const vars = { nome: name, data: fmtDay(start), hora: start.slice(11), profissional: out.prof.name };
+  if (out.status === 'aceito') await whatsapp.welcome(clinic, out.apptId);
   if (out.status === 'pendente') {
     await bookingMail('agendamento_recebido', email, clinic, vars);
     // avisa os administradores da clínica e o profissional escolhido
@@ -1594,6 +1597,7 @@ route('POST', '/api/booking/requests/:id/accept', async (ctx) => {
   const id = idParam(ctx.params.id);
   const apptId = await tx(() => acceptBooking(ctx, id, ctx.body.patient_id ? Number(ctx.body.patient_id) : null));
   await audit(ctx, 'aceitou_agendamento_online', 'appointment', apptId);
+  await whatsapp.welcome(ctx.clinic, apptId);
   return { ok: true, appointment_id: apptId };
 });
 route('POST', '/api/booking/requests/:id/decline', async (ctx) => {
