@@ -47,6 +47,42 @@
 
     $$('.js-year').forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
+    // conversa do WhatsApp animada em loop: "digitando…", mensagens surgindo uma a uma e recomeço
+    $$('.phone .chat').forEach(function (chat) {
+      var msgs = Array.prototype.slice.call(chat.querySelectorAll('.msg'));
+      if (!msgs.length) return;
+      var status = chat.parentNode.querySelector('.phone-top small');
+      var online = status ? status.textContent : '';
+      chat.style.minHeight = chat.offsetHeight + 'px'; // mantém o tamanho do celular durante a animação
+      chat.classList.add('anim');
+      var typing = document.createElement('div');
+      typing.className = 'msg in typing'; typing.setAttribute('aria-hidden', 'true');
+      for (var k = 0; k < 3; k++) typing.appendChild(document.createElement('i'));
+      var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      var setStatus = function (t) { if (status) status.textContent = t; };
+      var run = async function () {
+        for (;;) {
+          chat.classList.remove('fade');
+          msgs.forEach(function (m) { m.classList.remove('on'); });
+          await wait(700);
+          for (var i = 0; i < msgs.length; i++) {
+            var m = msgs[i];
+            if (m.classList.contains('in')) {
+              chat.insertBefore(typing, m); setStatus('digitando…');
+              await wait(Math.min(2200, 700 + m.textContent.length * 12));
+              typing.remove(); setStatus(online);
+            } else await wait(1300); // o paciente lê e responde
+            m.classList.add('on');
+            await wait(900);
+          }
+          await wait(3200);
+          chat.classList.add('fade');
+          await wait(600);
+        }
+      };
+      run();
+    });
+
     // QR Code ilustrativo do cartão de pagamento (gerado pelo mesmo módulo do sistema)
     var qrEl = $('.js-qr');
     if (qrEl) import('/js/qr.js').then(function (m) { qrEl.innerHTML = m.qrSvg('Fision - exemplo ilustrativo de pagamento Pix', 3); }).catch(function () {});
