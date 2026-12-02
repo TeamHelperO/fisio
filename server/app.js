@@ -2281,8 +2281,18 @@ route('POST', '/api/portal/:token/sign/:id', async (ctx) => inPortal(ctx, async 
 }), { public: true });
 // Pix dentro do portal (sem abrir a página do Mercado Pago): QR Code e "copia e cola" gerados com o token da clínica.
 // O mesmo Pix é reaproveitado enquanto vale; a baixa chega pelo webhook ou pela consulta da tela (a cada poucos segundos).
-const PIX_MINUTES = 30;
+const PIX_MINUTES = 40; // o Mercado Pago exige pelo menos 30 minutos de validade para o Pix
 // cria (ou reaproveita, enquanto vale) o Pix de uma cobrança pendente — chamado dentro da transação da clínica
+// motivo do Mercado Pago em linguagem simples (o detalhe técnico fica no registro do servidor)
+function pixError(e) {
+  if (e.status && e.status !== 502) return e;
+  const m = String(e.mp || '').toLowerCase();
+  if (/key enabled for qr|without key|chave pix|13253/.test(m)) return new HttpError(400, 'A conta do Mercado Pago da clínica ainda não tem uma chave Pix cadastrada. Avise a clínica para cadastrar a chave Pix no app do Mercado Pago.');
+  if (/live credentials|test user|sandbox|unauthorized use/.test(m)) return new HttpError(400, 'A conta do Mercado Pago conectada pela clínica está em modo de teste. A clínica precisa conectar a conta real em Configurações → Recebimentos.');
+  if (/application_fee|marketplace/.test(m)) return new HttpError(400, 'O Mercado Pago recusou a taxa da plataforma nesta cobrança. Avise a clínica.');
+  if (e.mpStatus === 401) return e; // conexão expirada (a mensagem já explica)
+  return new HttpError(502, 'Não foi possível gerar o Pix agora. Tente de novo em instantes.');
+}
 async function pixForCharge(ctx, clinic, c, p, via) {
   if (!(c.amount > 0)) throw new HttpError(400, 'Cobrança sem valor.');
   const view = (x) => ({ charge_id: x.id, amount: x.pix_amount, code: x.pix_code, qr: x.pix_qr, expires_at: x.pix_expires_at, description: x.description });
@@ -2302,7 +2312,7 @@ async function pixForCharge(ctx, clinic, c, p, via) {
   };
   if (fee > 0) body.application_fee = fee;
   let pay;
-  try { pay = await mp.sellerRequest(token, 'POST', '/v1/payments', body); } catch { throw new HttpError(502, 'Não foi possível gerar o Pix agora. Tente de novo em instantes.'); }
+  try { pay = await mp.sellerRequest(token, 'POST', '/v1/payments', body); } catch (e) { throw pixError(e); }
   const td = pay.point_of_interaction?.transaction_data || {};
   if (!pay.id || !td.qr_code) throw new HttpError(502, 'O Mercado Pago não devolveu o código Pix. Tente de novo.');
   const qr = td.qr_code_base64 && /^[A-Za-z0-9+/=]+$/.test(td.qr_code_base64) ? `data:image/png;base64,${td.qr_code_base64}` : null;

@@ -63,9 +63,10 @@ async function sellerRequest(token, method, path, body) {
   const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    console.error('Mercado Pago (clínica)', method, path.split('?')[0], res.status, data.message || data.error);
-    if (res.status === 401) throw new HttpError(502, 'A conexão com o Mercado Pago da clínica expirou. Conecte a conta de novo em Configurações → Recebimentos.');
-    throw new HttpError(502, 'Não foi possível falar com o Mercado Pago. Tente novamente em instantes.');
+    const causes = [].concat(data.cause || []).map((c) => [c.code, c.description].filter(Boolean).join(' ')).join('; ');
+    console.error('Mercado Pago (clínica)', method, path.split('?')[0], res.status, data.message || data.error, causes);
+    if (res.status === 401) throw Object.assign(new HttpError(502, 'A conexão com o Mercado Pago da clínica expirou. A clínica precisa conectar a conta de novo em Configurações → Recebimentos.'), { mpStatus: 401 });
+    throw Object.assign(new HttpError(502, 'Não foi possível falar com o Mercado Pago. Tente novamente em instantes.'), { mp: `${data.message || data.error || ''} ${causes}`.trim(), mpStatus: res.status });
   }
   return data;
 }
