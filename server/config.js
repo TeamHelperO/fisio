@@ -26,6 +26,9 @@ const FIELDS = {
   RESEND_API_KEY: { group: 'E-mail (Resend)', label: 'Chave de API do Resend (re_…) — usada só se o SMTP não estiver configurado', secret: true, pattern: /^re_[A-Za-z0-9_]+$/ },
   SUPPORT_EMAIL: { group: 'Geral', label: 'E-mail de suporte exibido aos clientes', pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
   TRIAL_DAYS: { group: 'Geral', label: 'Dias de teste grátis para novas clínicas', pattern: /^([1-9]|[1-8][0-9]|90)$/ },
+  // aceita o ID ou o código completo copiado do Gerenciador de Eventos (só o ID é guardado; nenhum script é colado no site)
+  META_PIXEL_ID: { group: 'Marketing (Pixel do Meta)', label: 'Pixel do Meta: cole o ID do pixel ou o código completo do Gerenciador de Eventos', pattern: /^\d{10,20}$/,
+    normalize: (v) => (v.match(/fbq\(\s*['"]init['"]\s*,\s*['"]?(\d{10,20})/) || v.match(/[?&]id=(\d{10,20})/) || v.match(/^\s*(\d{10,20})\s*$/) || [null, v])[1] },
 };
 
 let cache = null; let cachedAt = 0;
@@ -64,7 +67,8 @@ function describe() {
 async function set(key, value, by) {
   const f = FIELDS[key];
   if (!f) throw Object.assign(new Error('Configuração desconhecida'), { status: 400 });
-  const v = String(value ?? '').trim();
+  let v = String(value ?? '').trim();
+  if (v && f.normalize) v = String(f.normalize(v) || '').trim();
   if (!v) { await sql.unsafe('DELETE FROM saas.platform_config WHERE key=$1', [key]); }
   else {
     if (!f.pattern.test(v)) throw Object.assign(new Error(`${f.label}: formato inválido`), { status: 400 });

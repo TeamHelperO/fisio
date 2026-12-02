@@ -467,3 +467,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .tour-dots span.on { background: var(--primary); width: 18px; border-radius: 4px; }
 .tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; width: 100%; justify-content: flex-end; }
 .tour-card.center .tour-actions { justify-content: center; }
+
+/* aviso de cookies do Pixel do Meta (LGPD) */
+.cookie-bar { position: fixed; z-index: 9999; left: 16px; right: 16px; bottom: 16px; max-width: 560px; margin: 0 auto; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  background: #0C4137; color: #E6FBF6; border-radius: 14px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(4, 18, 16, .35); font: 14px/1.45 Inter, system-ui, sans-serif; }
+.cookie-bar p { margin: 0; flex: 1 1 260px; }
+.cookie-bar a { color: #06D6A0; }
+.cookie-actions { display: flex; gap: 8px; margin-left: auto; }
+.cookie-bar button { border: 0; border-radius: 10px; padding: 9px 16px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.cookie-no { background: transparent; color: #E6FBF6; box-shadow: inset 0 0 0 1px rgba(230, 251, 246, .35); }
+.cookie-yes { background: #06D6A0; color: #041210; }
+@media print { .cookie-bar { display: none; } }

@@ -113,9 +113,14 @@ async function assinatura(body, query) {
   // volta do pagamento: o webhook pode levar alguns segundos para confirmar a assinatura
   // (no Mercado Pago a situação também é consultada diretamente)
   const recheck = () => (info.has_mp_preapproval && info.providers?.mercadopago ? post('/billing/mp/refresh') : get('/billing'));
-  if (query?.get('status') === 'ok' && info.access.reason !== 'subscription') {
+  if (query?.get('status') === 'ok') {
     for (let i = 0; i < 6 && info.access.reason !== 'subscription'; i++) { await new Promise((r) => setTimeout(r, 1500)); info = await recheck().catch(() => info); }
-    if (info.access.reason === 'subscription') { toast('Assinatura confirmada. Obrigado!'); location.hash = '#/configuracoes/assinatura'; location.reload(); return; }
+    if (info.access.reason === 'subscription') {
+      // Pixel do Meta: assinatura paga (o retorno com ?status=ok acontece uma vez por pagamento)
+      window.fisionPixel?.track('Purchase', { currency: 'BRL', value: 'plano', content_name: 'assinatura-fision' });
+      toast('Assinatura confirmada. Obrigado!'); await new Promise((r) => setTimeout(r, 900));
+      location.hash = '#/configuracoes/assinatura'; location.reload(); return;
+    }
   }
   const a = info.access;
   const fmt = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');

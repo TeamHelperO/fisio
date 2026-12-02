@@ -1,4 +1,5 @@
-// Landing page da Fision (/). Também leva os links antigos do sistema (/#/...) e o app instalado para /app.
+// Landing pages da Fision: "/" (acesso do dia a dia) e "/comece" (tráfego pago).
+// Também leva os links antigos do sistema (/#/...) e o app instalado para /app.
 (function () {
   // links antigos dos e-mails (ex.: /#/redefinir-senha?t=...) e o app instalado (que abria em "/")
   var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
@@ -9,17 +10,31 @@
   document.addEventListener('DOMContentLoaded', function () {
     var $ = function (s) { return document.querySelector(s); };
     var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+    var lp = document.body.getAttribute('data-lp') || 'lp-principal';
+    var pixel = function (name, params) { if (window.fisionPixel) window.fisionPixel.track(name, params); };
+
+    // Pixel do Meta: visita à página e clique para criar a conta (o PageView sai pelo próprio pixel.js)
+    pixel('ViewContent', { content_name: lp, content_category: 'landing' });
+    $$('a[href^="/app#/criar-conta"]').forEach(function (a) {
+      a.addEventListener('click', function () { pixel('Lead', { content_name: lp, currency: 'BRL', value: 'plano' }); });
+    });
 
     // menu no celular
     var nav = $('.nav'); var toggle = $('.nav-toggle');
-    toggle.addEventListener('click', function () {
-      var open = nav.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    $$('.nav-links a').forEach(function (a) { a.addEventListener('click', function () { nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); }); });
+    if (nav && toggle) {
+      toggle.addEventListener('click', function () {
+        var open = nav.classList.toggle('open');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      $$('.nav-links a').forEach(function (a) { a.addEventListener('click', function () { nav.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); }); });
+    }
 
-    // topo com fundo ao rolar
-    var onScroll = function () { nav.classList.toggle('scrolled', window.scrollY > 10); };
+    // topo com fundo ao rolar; barra fixa de chamada no celular depois do topo
+    var sticky = $('.sticky-cta');
+    var onScroll = function () {
+      if (nav) nav.classList.toggle('scrolled', window.scrollY > 10);
+      if (sticky) sticky.classList.toggle('show', window.scrollY > 520);
+    };
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
 
     // animação de entrada das seções
@@ -27,28 +42,34 @@
       var io = new IntersectionObserver(function (entries) {
         entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
       }, { threshold: 0.12 });
-      $$('.section-head, .feat, .split-copy, .phone, .paycard, .steps li, .price-card, .faq details, .sec-list li').forEach(function (el) { el.classList.add('reveal'); io.observe(el); });
+      $$('.section-head, .feat, .split-copy, .phone, .paycard, .steps li, .price-card, .faq details, .sec-list li, .pain').forEach(function (el) { el.classList.add('reveal'); io.observe(el); });
     }
 
-    $('.js-year').textContent = new Date().getFullYear();
+    $$('.js-year').forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
     // QR Code ilustrativo do cartão de pagamento (gerado pelo mesmo módulo do sistema)
-    import('/js/qr.js').then(function (m) { var q = $('.js-qr'); if (q) q.innerHTML = m.qrSvg('Fision - exemplo ilustrativo de pagamento Pix', 3); }).catch(function () {});
+    var qrEl = $('.js-qr');
+    if (qrEl) import('/js/qr.js').then(function (m) { qrEl.innerHTML = m.qrSvg('Fision - exemplo ilustrativo de pagamento Pix', 3); }).catch(function () {});
 
     // preço e dias de teste configurados no painel administrativo
+    var setText = function (sel, txt) { $$(sel).forEach(function (el) { el.textContent = txt; }); };
     fetch('/api/public/plan').then(function (r) { return r.json(); }).then(function (p) {
       var days = Number(p.trial_days) || 0;
       if (days) {
-        $$('.js-trial-label').forEach(function (el) { el.textContent = '— ' + days + ' dias'; });
-        $('.js-trial-text').textContent = days + ' dias de teste grátis com tudo liberado, sem cartão de crédito.';
-        $('.js-trial-days-text').textContent = 'por ' + days + ' dias ';
+        setText('.js-trial-label', '— ' + days + ' dias');
+        setText('.js-trial-text', days + ' dias de teste grátis com tudo liberado, sem cartão de crédito.');
+        setText('.js-trial-days-text', 'por ' + days + ' dias ');
+        setText('.js-trial-days', String(days));
       }
       if (p.price) {
-        $('.js-price').textContent = Number(p.price).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        $('.js-price-per').textContent = '/mês';
+        var brl = function (v) { return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
+        setText('.js-price', brl(p.price));
+        setText('.js-price-per', '/mês');
+        setText('.js-price-day', brl(Math.ceil((p.price / 30) * 100) / 100));
+        $$('.js-price-day-box').forEach(function (el) { el.hidden = false; });
       }
       if (p.support_email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.support_email)) {
-        var s = $('.js-support'); s.href = 'mailto:' + p.support_email; s.hidden = false;
+        $$('.js-support').forEach(function (s) { s.href = 'mailto:' + p.support_email; s.hidden = false; });
       }
     }).catch(function () { /* mantém os textos padrão */ });
   });

@@ -142,6 +142,9 @@ function signupScreen() {
     btn.disabled = true;
     try {
       const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked });
+      // Pixel do Meta: conta criada e teste grátis iniciado (sem dados pessoais)
+      window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: 'BRL', value: 'plano' });
+      window.fisionPixel?.track('StartTrial', { currency: 'BRL', value: 'plano', predicted_ltv: 'plano' });
       toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) à Fision.'); location.hash = '#/configuracoes/perfil'; await boot();
     } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
   } },

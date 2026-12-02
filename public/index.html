@@ -15,9 +15,10 @@
   <meta name="twitter:card" content="summary">
   <link rel="preload" href="/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/landing.css">
+  <script src="/js/pixel.js"></script>
   <script src="/js/landing.js" defer></script>
 </head>
-<body>
+<body data-lp="lp-principal">
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 
 <!-- ============ Topo ============ -->
@@ -111,7 +112,7 @@
     <div class="features">
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></div><h3>Agenda inteligente</h3><p>Visão por dia, semana e mês, por profissional. Sessões recorrentes, aviso de conflito de horário e situação de cada atendimento.</p></article>
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm0 2v2h6V4zM7 11h10M7 15h10M7 19h6"/></svg></div><h3>Prontuário eletrônico</h3><p>Anamnese, avaliação, plano de tratamento e evolução das sessões, com escala de dor e histórico de versões.</p></article>
-      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z"/></svg></div><h3>Lembretes no WhatsApp</h3><p>Mensagens automáticas 48h, 24h, 3h e 1h antes. O paciente responde SIM ou NÃO e a agenda se atualiza sozinha.</p></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z"/></svg></div><h3>Lembretes no WhatsApp</h3><p>Confirmação ao agendar e lembretes em horários fixos que você escolhe. O paciente responde SIM ou NÃO e a agenda se atualiza sozinha.</p></article>
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4z"/></svg></div><h3>Pix e link de pagamento</h3><p>Cobre o sinal ou o valor total na hora de agendar. O paciente paga com Pix e o lançamento fica pago com recibo.</p></article>
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-1 .7-3-2-3 2-3-2-3 2-3-2zM8 8h8M8 12h8M8 16h5"/></svg></div><h3>Financeiro e recibos</h3><p>Recebimentos, pendências, pacotes de sessões e recibos prontos, inclusive com dados para o Carnê-Leão.</p></article>
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.7 0-8 1.3-8 4v3h8v-3c0-1.1.4-2.1 1.2-3A11 11 0 0 0 8 13zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z"/></svg></div><h3>Portal do paciente</h3><p>O paciente vê consultas, confirma presença, acompanha exercícios em casa, registra o diário de dor e paga pelo celular.</p></article>
@@ -130,7 +131,8 @@
       <h2>O paciente confirma pelo WhatsApp. Sua agenda se atualiza sozinha.</h2>
       <p>Conecte o WhatsApp da clínica escaneando um QR Code. A Fision envia os lembretes nos horários que você escolher e entende as respostas do paciente.</p>
       <ul class="checks">
-        <li><b>48h, 24h, 3h e 1h antes</b> — você liga só os que quiser</li>
+        <li><b>Confirmação + boas-vindas</b> assim que a consulta é marcada</li>
+        <li><b>Lembretes em horário fixo</b> (ex.: 07:00 e 12:00) — ou 48h, 24h, 3h e 1h antes</li>
         <li><b>Respondeu SIM:</b> consulta marcada como confirmada</li>
         <li><b>Respondeu NÃO:</b> horário liberado na agenda</li>
         <li>Mensagens personalizáveis com o nome do paciente, data e endereço</li>
@@ -246,7 +248,7 @@
       <details><summary>Preciso instalar algum programa?</summary><p>Não. A Fision funciona no navegador (Chrome, Edge, Safari) do computador, tablet ou celular. No celular, você pode adicionar à tela inicial e usar como um aplicativo.</p></details>
       <details><summary>Preciso de cartão de crédito para testar?</summary><p>Não. Você cria a conta e usa todos os recursos durante o teste grátis. Só informa a forma de pagamento se decidir assinar.</p></details>
       <details><summary>Meus dados e os dos pacientes ficam seguros?</summary><p>Sim. Os registros clínicos são criptografados, cada clínica tem seus dados isolados, o acesso é controlado por perfil e todas as alterações ficam registradas. O sistema segue a LGPD, com termo de consentimento e exportação de dados.</p></details>
-      <details><summary>Como funcionam os lembretes no WhatsApp?</summary><p>Você conecta o WhatsApp da clínica escaneando um QR Code e escolhe os horários dos lembretes (48h, 24h, 3h e 1h antes). Quando o paciente responde SIM ou NÃO, a consulta é confirmada ou desmarcada automaticamente.</p></details>
+      <details><summary>Como funcionam os lembretes no WhatsApp?</summary><p>Você conecta o WhatsApp da clínica escaneando um QR Code. Ao marcar, o paciente recebe a confirmação do agendamento, e os lembretes saem em horários fixos que você escolhe (por exemplo, 07:00 para quem é atendido de manhã e 12:00 para quem é atendido à tarde). Quando o paciente responde SIM ou NÃO, a consulta é confirmada ou desmarcada automaticamente.</p></details>
       <details><summary>Como recebo os pagamentos em Pix?</summary><p>Você conecta a conta do Mercado Pago da clínica. Os pagamentos dos pacientes caem direto nessa conta e o lançamento fica pago na Fision automaticamente, com recibo.</p></details>
       <details><summary>Serve para clínicas com mais de um fisioterapeuta?</summary><p>Sim. Cada profissional tem seu login, sua agenda e vê os próprios pacientes. A recepção agenda e cuida do financeiro sem acessar o prontuário.</p></details>
       <details><summary>Posso cancelar quando quiser?</summary><p>Sim, sem multa. Depois de cancelar, seus dados continuam disponíveis para consulta e você pode exportá-los a qualquer momento.</p></details>
