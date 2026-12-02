@@ -455,7 +455,7 @@ route('PUT', '/api/me/marketing', async (ctx) => {
 }, { always: true });
 // Dados públicos do plano para a landing page (valores configurados no /admin)
 route('GET', '/api/public/plan', async () => {
-  return { trial_days: trialDays(), price: mp.price() || null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null };
+  return { trial_days: trialDays(), price: mp.price() || null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null, ga_measurement_id: config.get('GA_MEASUREMENT_ID') || null };
 }, { public: true });
 // Link de descadastro incluído nos e-mails de marketing (sem login; o token é uma assinatura do e-mail)
 route('GET', '/api/unsubscribe', async (ctx) => {

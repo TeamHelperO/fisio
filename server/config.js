@@ -29,6 +29,9 @@ const FIELDS = {
   // aceita o ID ou o código completo copiado do Gerenciador de Eventos (só o ID é guardado; nenhum script é colado no site)
   META_PIXEL_ID: { group: 'Marketing (Pixel do Meta)', label: 'Pixel do Meta: cole o ID do pixel ou o código completo do Gerenciador de Eventos', pattern: /^\d{10,20}$/,
     normalize: (v) => (v.match(/fbq\(\s*['"]init['"]\s*,\s*['"]?(\d{10,20})/) || v.match(/[?&]id=(\d{10,20})/) || v.match(/^\s*(\d{10,20})\s*$/) || [null, v])[1] },
+  // aceita o ID de métricas (G-…) ou o código completo da tag do Google (só o ID é guardado)
+  GA_MEASUREMENT_ID: { group: 'Marketing (Google Analytics)', label: 'Google Analytics 4: cole o ID de métricas (G-XXXXXXXXXX) ou o código completo da tag do Google', pattern: /^G-[A-Z0-9]{4,20}$/,
+    normalize: (v) => ((v.match(/\b(G-[A-Za-z0-9]{4,20})\b/) || [null, v])[1] || '').toUpperCase() },
 };
 
 let cache = null; let cachedAt = 0;
