@@ -10,6 +10,7 @@ const mailer = require('./mailer');
 const templates = require('./emailTemplates');
 const notify = require('./notify');
 const config = require('./config');
+const metacapi = require('./metacapi');
 
 const ON_VERCEL = !!process.env.VERCEL;
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : ON_VERCEL;
@@ -153,6 +154,7 @@ function clinicInfo(c) {
     billing_provider: c.billing_provider || (c.stripe_subscription_id ? 'stripe' : null),
     providers: { stripe: stripe.enabled(), mercadopago: mp.enabled() }, mp_price: mp.enabled() ? mp.price() : null,
     has_mp_preapproval: !!c.mp_preapproval_id,
+    last_payment_id: c.last_payment_id || null, last_payment_at: c.last_payment_at || null, capi: metacapi.enabled(),
   };
 }
 
@@ -251,6 +253,7 @@ route('POST', '/api/signup', async (ctx) => {
       await audit(ctx, 'criou_conta', 'clinic', clinic.id, null, { clinica: clinicName, teste_dias: trialDays() });
       await createSession(ctx.res, clinic.id, uid, ctx.ip);
     });
+    await saveBrowserIds(ctx, clinic.id);
   } catch (e) {
     await dropClinic(clinic.id).catch(() => {});
     if (e.code === '23505') throw new HttpError(400, 'Já existe uma conta com este e-mail. Use "Entrar".');
@@ -1827,6 +1830,7 @@ route('POST', '/api/billing/checkout', async (ctx) => {
     cancel_url: `${APP_URL}/app#/configuracoes/assinatura?status=cancelado`,
   });
   await audit(ctx, 'iniciou_assinatura', 'clinic', c.id);
+  await saveBrowserIds(ctx, c.id);
   return { url: session.url };
 }, { always: true });
 route('POST', '/api/billing/portal', async (ctx) => {
@@ -1836,6 +1840,30 @@ route('POST', '/api/billing/portal', async (ctx) => {
   const s = await stripe.request('POST', '/v1/billing_portal/sessions', { customer: ctx.clinic.stripe_customer_id, return_url: `${APP_URL}/app#/configuracoes/assinatura` });
   return { url: s.url };
 }, { always: true });
+
+// ---- API de Conversões do Meta ----
+// cookies do pixel e navegador de quem cria a conta ou vai pagar (para o Meta ligar o pagamento ao anúncio)
+async function saveBrowserIds(ctx, clinicId) {
+  const b = metacapi.browserIds(parseCookies(ctx.req), ctx.req.headers, ctx.ip);
+  await currentSql().unsafe('UPDATE saas.clinics SET meta_fbp=COALESCE($2, meta_fbp), meta_fbc=COALESCE($3, meta_fbc), meta_ua=COALESCE($4, meta_ua), meta_ip=COALESCE($5, meta_ip) WHERE id=$1',
+    [clinicId, b.fbp, b.fbc, b.ua, b.ip]).catch((e) => console.error('Meta: navegador não guardado', e.message));
+}
+// Pagamento de assinatura confirmado (primeira cobrança ou renovação): registra uma vez e envia o Purchase ao Meta.
+// O id do pagamento é o event_id; o navegador manda o mesmo id como eventID e o Meta descarta o repetido.
+async function subscriptionPaid(clinicId, paymentId, amount, provider) {
+  const value = Number(amount) > 0 ? Number(amount) : (mp.price() || 0);
+  const fresh = await currentSql().unsafe(`INSERT INTO saas.subscription_payments(payment_id, clinic_id, provider, value) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (payment_id) DO NOTHING RETURNING payment_id`, [paymentId, clinicId, provider, value]);
+  if (!fresh.length) return; // o mesmo pagamento já foi contado (webhook repetido)
+  await currentSql().unsafe('UPDATE saas.clinics SET last_payment_id=$2, last_payment_at=now() WHERE id=$1', [clinicId, paymentId]);
+  if (!metacapi.enabled()) { await currentSql().unsafe("UPDATE saas.subscription_payments SET capi_status='desligado' WHERE payment_id=$1", [paymentId]); return; }
+  const c = await getClinic(clinicId);
+  let phone = null;
+  try { await withClinic(c, async () => { phone = (await q.get("SELECT value FROM settings WHERE key='phone'"))?.value || null; }); } catch { /* sem telefone */ }
+  const r = await metacapi.sendPurchase({ eventId: paymentId, value, email: c.owner_email, phone, fbp: c.meta_fbp, fbc: c.meta_fbc, ua: c.meta_ua, ip: c.meta_ip, sourceUrl: `${APP_URL}/app` });
+  if (!r.ok) console.error('Meta (API de Conversões): Purchase não enviado', paymentId, r.error);
+  await currentSql().unsafe('UPDATE saas.subscription_payments SET capi_status=$2, capi_error=$3 WHERE payment_id=$1', [paymentId, r.ok ? 'enviado' : 'erro', r.ok ? null : r.error]);
+}
 
 // Webhook do Stripe: mantém a situação da assinatura da clínica sincronizada
 async function syncSubscription(sub) {
@@ -1869,6 +1897,12 @@ route('POST', '/api/stripe/webhook', async (ctx) => {
       await syncSubscription(await stripe.request('GET', `/v1/subscriptions/${encodeURIComponent(o.subscription)}`));
     } else if (event.type.startsWith('customer.subscription.')) {
       await syncSubscription(o);
+    } else if ((event.type === 'invoice.paid' || event.type === 'invoice.payment_succeeded') && o.status === 'paid' && o.amount_paid > 0) {
+      const meta = o.parent?.subscription_details?.metadata || o.subscription_details?.metadata || {};
+      const byCustomer = (await sql.unsafe('SELECT id FROM saas.clinics WHERE stripe_customer_id=$1', [o.customer]))[0];
+      const clinicId = Number(meta.clinic_id) || byCustomer?.id;
+      if (clinicId) await subscriptionPaid(clinicId, o.id, o.amount_paid / 100, 'stripe');
+      else console.warn('Webhook Stripe: fatura paga sem clínica correspondente', o.id);
     }
   } catch (e) {
     await sql.unsafe('DELETE FROM saas.stripe_events WHERE id=$1', [event.id]); // permite que o Stripe reenvie
@@ -1896,6 +1930,7 @@ route('POST', '/api/billing/mp/checkout', async (ctx) => {
   if (!pre.id || !pre.init_point) throw new HttpError(502, 'Resposta inesperada do Mercado Pago. Tente novamente.');
   await q.run('UPDATE saas.clinics SET mp_preapproval_id=? WHERE id=?', pre.id, c.id);
   await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, { provedor: 'mercadopago' });
+  await saveBrowserIds(ctx, c.id);
   return { url: pre.init_point };
 }, { always: true });
 
@@ -1953,6 +1988,10 @@ route('POST', '/api/mercadopago/webhook', async (ctx) => {
     if (ap.preapproval_id) {
       await syncPreapproval(await getPreapproval(ap.preapproval_id));
       // cobrança recusada: o Mercado Pago tenta de novo; a clínica vê o aviso de pagamento atrasado
+      if (ap.payment?.status === 'approved') {
+        const clinicId = (await sql.unsafe('SELECT id FROM saas.clinics WHERE mp_preapproval_id=$1', [ap.preapproval_id]))[0]?.id;
+        if (clinicId) await subscriptionPaid(clinicId, String(ap.payment.id || ap.id), ap.transaction_amount, 'mercadopago');
+      }
       if (ap.payment?.status === 'rejected' || ap.status === 'recycling') {
         const hit = await sql.unsafe("UPDATE saas.clinics SET subscription_status='past_due' WHERE mp_preapproval_id=$1 AND subscription_status='active' RETURNING id", [ap.preapproval_id]);
         if (hit.length) await lifecycle.onStatusChange(hit[0].id, { subscription_status: 'active' }, await billingState(hit[0].id));

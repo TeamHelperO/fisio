@@ -33,26 +33,29 @@
   };
   var MONEY = { generate_lead: 1, sign_up: 1, start_trial: 1, purchase: 1 };
 
-  function gaSend(ev, p) {
+  function gaSend(ev, p, opts) {
     if (!gaId || !window.gtag || !ev) return;
     var o = {};
     ['content_name', 'cta_local', 'cta_texto', 'pergunta'].forEach(function (k) { if (p[k]) o[k] = p[k]; });
     if (MONEY[ev]) { o.currency = p.currency || 'BRL'; o.value = p.value || 0; }
     if (ev === 'sign_up') o.method = 'email';
-    if (ev === 'purchase') { o.transaction_id = 'assinatura-' + Date.now(); o.items = [{ item_id: 'fision-mensal', item_name: 'Assinatura Fision', price: p.value || 0, quantity: 1 }]; }
+    if (ev === 'purchase') { o.transaction_id = (opts && opts.eventID) || ('assinatura-' + Date.now()); o.items = [{ item_id: 'fision-mensal', item_name: 'Assinatura Fision', price: p.value || 0, quantity: 1 }]; }
     window.gtag('event', ev, o);
   }
-  function send(name, params) {
+  function send(name, params, opts) {
     var e = EVENTS[name] || { fb: null, ga: null, dl: name };
     var p = fix(params);
+    var eventID = opts && opts.eventID ? String(opts.eventID) : null;
     if (useGtm()) {
       var d = { event: e.dl, lp: p.content_name || document.body.getAttribute('data-lp') || null };
       for (var k in p) if (k !== 'content_name') d[k] = p[k];
+      if (eventID) d.event_id = eventID;
       window.dataLayer.push(d);
       return;
     }
-    if (pixelId && window.fbq && e.fb) window.fbq('track', e.fb, p);
-    gaSend(e.ga, p);
+    // eventID igual ao event_id enviado pelo servidor: o Meta conta uma vez só
+    if (pixelId && window.fbq && e.fb) window.fbq('track', e.fb, p, eventID ? { eventID: eventID } : {});
+    gaSend(e.ga, p, opts);
   }
 
   function loadScript(src) { var s = document.createElement('script'); s.async = true; s.src = src; document.head.appendChild(s); }
@@ -85,7 +88,7 @@
         window.gtag('config', gaId, cfg);
       }
     }
-    queue.forEach(function (e) { send(e[0], e[1]); });
+    queue.forEach(function (e) { send(e[0], e[1], e[2]); });
     queue = [];
   }
 
@@ -107,9 +110,9 @@
   }
 
   window.fisionPixel = {
-    track: function (name, params) {
-      if (ready) send(name, params);
-      else if (store.get() !== 'nao') queue.push([name, params]);
+    track: function (name, params, opts) {
+      if (ready) send(name, params, opts);
+      else if (store.get() !== 'nao') queue.push([name, params, opts]);
     },
   };
 

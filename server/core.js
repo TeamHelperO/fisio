@@ -386,6 +386,21 @@ CREATE TABLE IF NOT EXISTS saas.mp_oauth_states (
   clinic_id integer NOT NULL REFERENCES saas.clinics(id) ON DELETE CASCADE,
   user_id integer NOT NULL, expires_at bigint NOT NULL
 );
+-- API de Conversões do Meta: navegador de quem assina (cookies _fbp/_fbc do pixel, só existem com consentimento)
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS meta_fbp text;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS meta_fbc text;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS meta_ua text;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS meta_ip text;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS last_payment_id text;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS last_payment_at timestamptz;
+-- cada pagamento de assinatura confirmado (Stripe ou Mercado Pago), uma vez só
+CREATE TABLE IF NOT EXISTS saas.subscription_payments (
+  payment_id text PRIMARY KEY,
+  clinic_id integer NOT NULL REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  provider text NOT NULL, value numeric(10,2) NOT NULL,
+  paid_at timestamptz NOT NULL DEFAULT now(),
+  capi_status text, capi_error text
+);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.
