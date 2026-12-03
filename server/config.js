@@ -32,6 +32,9 @@ const FIELDS = {
   // aceita o ID de métricas (G-…) ou o código completo da tag do Google (só o ID é guardado)
   GA_MEASUREMENT_ID: { group: 'Marketing (Google Analytics)', label: 'Google Analytics 4: cole o ID de métricas (G-XXXXXXXXXX) ou o código completo da tag do Google', pattern: /^G-[A-Z0-9]{4,20}$/,
     normalize: (v) => ((v.match(/\b(G-[A-Za-z0-9]{4,20})\b/) || [null, v])[1] || '').toUpperCase() },
+  // aceita o ID do contêiner (GTM-…) ou o código completo de instalação do GTM (só o ID é guardado)
+  GTM_CONTAINER_ID: { group: 'Marketing (Google Tag Manager)', label: 'Google Tag Manager: cole o ID do contêiner (GTM-XXXXXXX) ou o código de instalação. Com ele, as landing pages passam a usar só o GTM', pattern: /^GTM-[A-Z0-9]{4,12}$/,
+    normalize: (v) => ((v.match(/\b(GTM-[A-Za-z0-9]{4,12})\b/) || [null, v])[1] || '').toUpperCase() },
 };
 
 let cache = null; let cachedAt = 0;

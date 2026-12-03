@@ -13,10 +13,34 @@
     var lp = document.body.getAttribute('data-lp') || 'lp-principal';
     var pixel = function (name, params) { if (window.fisionPixel) window.fisionPixel.track(name, params); };
 
-    // Pixel do Meta: visita à página e clique para criar a conta (o PageView sai pelo próprio pixel.js)
+    // Jornada do lead (GTM / Pixel / GA4): visita, clique em cada chamada, preços vistos e dúvidas abertas
     pixel('ViewContent', { content_name: lp, content_category: 'landing' });
+    var where = function (el) {
+      if (el.closest('.sticky-cta')) return 'barra_fixa';
+      if (el.closest('header.nav')) return 'menu';
+      if (el.closest('footer')) return 'rodape';
+      if (el.closest('.hero')) return 'topo';
+      if (el.closest('#precos, #oferta')) return 'precos';
+      if (el.closest('.cta-final')) return 'final';
+      var s = el.closest('section'); return s && s.id ? s.id : 'pagina';
+    };
     $$('a[href^="/app#/criar-conta"]').forEach(function (a) {
-      a.addEventListener('click', function () { pixel('Lead', { content_name: lp, currency: 'BRL', value: 'plano' }); });
+      a.addEventListener('click', function () {
+        pixel('Lead', { content_name: lp, cta_local: where(a), cta_texto: a.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), currency: 'BRL', value: 'plano' });
+      });
+    });
+    var price = $('#precos .price-card, #oferta .price-card') || $('#precos, #oferta');
+    if (price && 'IntersectionObserver' in window) {
+      var pio = new IntersectionObserver(function (en) {
+        if (en.some(function (e) { return e.isIntersecting; })) { pixel('PriceView', { content_name: lp }); pio.disconnect(); }
+      }, { threshold: 0.3 });
+      pio.observe(price);
+    }
+    $$('.faq details').forEach(function (d) {
+      var sent = false;
+      d.addEventListener('toggle', function () {
+        if (d.open && !sent) { sent = true; var s = d.querySelector('summary'); pixel('FaqOpen', { content_name: lp, pergunta: s ? s.textContent.trim().slice(0, 80) : '' }); }
+      });
     });
 
     // menu no celular

@@ -1,60 +1,89 @@
-// Medição de marketing: Pixel do Meta (Facebook/Instagram Ads) e Google Analytics 4.
+// Medição de marketing: Google Tag Manager, Pixel do Meta e Google Analytics 4.
 // Os IDs vêm do painel administrativo (/api/public/plan). Nada carrega antes de o visitante aceitar
-// os cookies de marketing (LGPD), e nenhum dado de paciente é enviado: dentro do sistema, só eventos
-// de conversão (cadastro, início do teste e assinatura), sem visualização das telas clínicas.
-// Uso: window.fisionPixel.track('Lead', { content_name: 'lp-trafego' })  (nomes de evento do Meta)
+// os cookies de marketing (LGPD), e nenhum dado de paciente é enviado.
+//
+// Nas landing pages (/ e /comece), se houver um contêiner do GTM, ele é o único canal: a jornada do lead
+// vai para o dataLayer (lp_view, cta_click, price_view, faq_open) e as tags (GA4, Meta, Ads…) são montadas no GTM.
+// Dentro do sistema (data-pageview="off") o GTM nunca carrega: o cadastro, o início do teste e a assinatura
+// vão direto para o GA4 e o Pixel configurados no painel, sem visualização das telas clínicas.
+// Uso: window.fisionPixel.track('Lead', { content_name: 'lp-trafego', cta_local: 'topo' })
 (function () {
   var KEY = 'fision_cookies'; // 'sim' | 'nao'
-  var queue = []; var ready = false; var pixelId = null; var gaId = null; var price = null;
+  var queue = []; var ready = false; var pixelId = null; var gaId = null; var gtmId = null; var price = null;
+  var script = document.currentScript;
+  var site = !script || script.getAttribute('data-pageview') !== 'off'; // landing page (true) ou sistema (false)
+  var useGtm = function () { return site && !!gtmId; };
   // value: 'plano' é trocado pelo preço da assinatura configurado no painel
   var fix = function (p) { var o = {}; for (var k in (p || {})) o[k] = p[k]; if (o.value === 'plano') o.value = price || 0; if (o.predicted_ltv === 'plano') o.predicted_ltv = (price || 0) * 12; return o; };
   var store = {
     get: function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
     set: function (v) { try { localStorage.setItem(KEY, v); } catch (e) { /* navegação privada */ } },
   };
-  var script = document.currentScript;
-  var pageView = !script || script.getAttribute('data-pageview') !== 'off';
 
-  // eventos do Meta → eventos recomendados do Google Analytics (o ViewContent já é a própria visita)
-  var GA_EVENTS = { Lead: 'generate_lead', CompleteRegistration: 'sign_up', StartTrial: 'start_trial', Purchase: 'purchase' };
-  function gaSend(name, p) {
-    var ev = GA_EVENTS[name];
+  // cada etapa da jornada: evento padrão do Meta, evento do GA4 e evento do dataLayer (GTM)
+  var EVENTS = {
+    ViewContent: { fb: 'ViewContent', ga: null, dl: 'lp_view' },
+    Lead: { fb: 'Lead', ga: 'generate_lead', dl: 'cta_click' },
+    PriceView: { fb: null, ga: 'view_pricing', dl: 'price_view' },
+    FaqOpen: { fb: null, ga: 'faq_open', dl: 'faq_open' },
+    SignupView: { fb: null, ga: 'signup_view', dl: 'signup_view' },
+    CompleteRegistration: { fb: 'CompleteRegistration', ga: 'sign_up', dl: 'sign_up' },
+    StartTrial: { fb: 'StartTrial', ga: 'start_trial', dl: 'start_trial' },
+    Purchase: { fb: 'Purchase', ga: 'purchase', dl: 'purchase' },
+  };
+  var MONEY = { generate_lead: 1, sign_up: 1, start_trial: 1, purchase: 1 };
+
+  function gaSend(ev, p) {
     if (!gaId || !window.gtag || !ev) return;
-    var o = { currency: p.currency || 'BRL', value: p.value || 0 };
-    if (p.content_name) o.content_name = p.content_name;
+    var o = {};
+    ['content_name', 'cta_local', 'cta_texto', 'pergunta'].forEach(function (k) { if (p[k]) o[k] = p[k]; });
+    if (MONEY[ev]) { o.currency = p.currency || 'BRL'; o.value = p.value || 0; }
     if (ev === 'sign_up') o.method = 'email';
     if (ev === 'purchase') { o.transaction_id = 'assinatura-' + Date.now(); o.items = [{ item_id: 'fision-mensal', item_name: 'Assinatura Fision', price: p.value || 0, quantity: 1 }]; }
     window.gtag('event', ev, o);
   }
   function send(name, params) {
+    var e = EVENTS[name] || { fb: null, ga: null, dl: name };
     var p = fix(params);
-    if (pixelId && window.fbq) window.fbq('track', name, p);
-    gaSend(name, p);
+    if (useGtm()) {
+      var d = { event: e.dl, lp: p.content_name || document.body.getAttribute('data-lp') || null };
+      for (var k in p) if (k !== 'content_name') d[k] = p[k];
+      window.dataLayer.push(d);
+      return;
+    }
+    if (pixelId && window.fbq && e.fb) window.fbq('track', e.fb, p);
+    gaSend(e.ga, p);
   }
 
   function loadScript(src) { var s = document.createElement('script'); s.async = true; s.src = src; document.head.appendChild(s); }
   function load() {
-    if (ready || (!pixelId && !gaId)) return;
+    if (ready || (!pixelId && !gaId && !useGtm())) return;
     ready = true;
-    if (pixelId) {
-      /* carregador oficial do Meta, sem script inline (a política de segurança do site não permite) */
-      var n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
-      if (!window._fbq) window._fbq = n;
-      n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
-      loadScript('https://connect.facebook.net/en_US/fbevents.js');
-      window.fbq('init', pixelId);
-      if (pageView) window.fbq('track', 'PageView');
-    }
-    if (gaId) {
-      /* tag do Google (gtag.js), também sem script inline */
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = function () { window.dataLayer.push(arguments); };
-      loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId));
-      window.gtag('js', new Date());
-      var cfg = { send_page_view: pageView };
-      // dentro do sistema o endereço nunca vai com o caminho das telas (#/pacientes/…)
-      if (!pageView) { cfg.page_location = location.origin + location.pathname; cfg.page_title = 'Fision'; }
-      window.gtag('config', gaId, cfg);
+    window.dataLayer = window.dataLayer || [];
+    if (useGtm()) {
+      /* carregador oficial do GTM, sem script inline (a política de segurança do site não permite) */
+      window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+      loadScript('https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(gtmId));
+    } else {
+      if (pixelId) {
+        /* carregador oficial do Meta */
+        var n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+        if (!window._fbq) window._fbq = n;
+        n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
+        loadScript('https://connect.facebook.net/en_US/fbevents.js');
+        window.fbq('init', pixelId);
+        if (site) window.fbq('track', 'PageView');
+      }
+      if (gaId) {
+        /* tag do Google (gtag.js) */
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId));
+        window.gtag('js', new Date());
+        var cfg = { send_page_view: site };
+        // dentro do sistema o endereço nunca vai com o caminho das telas (#/pacientes/…)
+        if (!site) { cfg.page_location = location.origin + location.pathname; cfg.page_title = 'Fision'; }
+        window.gtag('config', gaId, cfg);
+      }
     }
     queue.forEach(function (e) { send(e[0], e[1]); });
     queue = [];
@@ -88,7 +117,8 @@
     price = Number(p && p.price) || null;
     pixelId = p && /^\d{10,20}$/.test(String(p.meta_pixel_id || '')) ? String(p.meta_pixel_id) : null;
     gaId = p && /^G-[A-Z0-9]{4,20}$/.test(String(p.ga_measurement_id || '')) ? String(p.ga_measurement_id) : null;
-    if (!pixelId && !gaId) return;
+    gtmId = p && /^GTM-[A-Z0-9]{4,12}$/.test(String(p.gtm_container_id || '')) ? String(p.gtm_container_id) : null;
+    if (!pixelId && !gaId && !useGtm()) return;
     var c = store.get();
     if (c === 'sim') load();
     else if (c !== 'nao') {

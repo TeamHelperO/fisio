@@ -135,6 +135,7 @@ function signupScreen() {
     marketing: h('input', { type: 'checkbox' }),
   };
   const btn = h('button', { class: 'btn primary', type: 'submit' }, `Começar teste grátis de ${TRIAL_DAYS} dias`);
+  window.fisionPixel?.track('SignupView', { content_name: 'cadastro' }); // jornada do lead: abriu o cadastro
   const form = h('form', { class: 'auth-box stack', onsubmit: async (e) => {
     e.preventDefault();
     if (f.password.value !== f.password2.value) return toast('As senhas não conferem', 'error');

@@ -58,6 +58,9 @@ function parseCookies(req) {
   return out;
 }
 
+// landing pages (/ e /comece): política mais aberta para as tags do Google Tag Manager (sem dados de clínicas nessas páginas)
+const LANDING_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'self' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src https:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const LANDING_FILES = new Set(['index.html', 'comece.html']);
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self' https://connect.facebook.net https://www.googletagmanager.com; connect-src 'self' https://www.facebook.com https://connect.facebook.net https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.googletagmanager.com https://*.google-analytics.com https://i.imgur.com https://media.giphy.com https://i.giphy.com https://i.ytimg.com https://img.youtube.com https://upload.wikimedia.org https://raw.githubusercontent.com https://lh3.googleusercontent.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
@@ -92,7 +95,8 @@ function serveStatic(root, req, res, pathname) {
   if (!relToRoot || relToRoot.startsWith('..') || path.isAbsolute(relToRoot)) return send(res, 403, 'Proibido');
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Não encontrado');
-    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    const csp = relToRoot && LANDING_FILES.has(relToRoot) ? { 'Content-Security-Policy': LANDING_CSP } : {};
+    res.writeHead(200, { ...SECURITY_HEADERS, ...csp, 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
   });
 }
