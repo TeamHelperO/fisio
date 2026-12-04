@@ -37,6 +37,7 @@ async function call(method, path, body, { quiet = false, timeoutMs = 15000 } = {
     if (!quiet) console.error('Evolution', method, path, res.status, JSON.stringify(data.response?.message || data.message || data.error || '').slice(0, 300));
     const err = new HttpError(502, 'O servidor do WhatsApp recusou o pedido. Tente novamente em instantes.');
     err.upstream = res.status;
+    err.detail = JSON.stringify(data.response?.message || data.message || data.error || '').slice(0, 300);
     throw err;
   }
   return data;
@@ -52,7 +53,10 @@ module.exports = {
     try {
       await call('POST', '/instance/create', { instanceName: name, qrcode: true, integration: 'WHATSAPP-BAILEYS', webhook: webhookBody(webhookUrl) }, { quiet: true });
     } catch (e) {
-      if (e.upstream !== 403 && e.upstream !== 409) throw e; // 403/409: nome já em uso (instância criada antes)
+      if (e.upstream !== 403 && e.upstream !== 409) { // 403/409: nome já em uso (instância criada antes)
+        console.error('Evolution POST /instance/create', name, e.upstream || '', e.detail || e.message);
+        throw e;
+      }
     }
     await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }).catch(() => {});
   },

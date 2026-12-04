@@ -288,7 +288,8 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       if (a?.state === 'open' && await evo.state(a.instance) === 'open') return { state: 'open', phone: a.phone };
       const secret = crypto.randomBytes(24).toString('base64url');
       const instance = a?.instance || `fision-plataforma-${crypto.randomBytes(4).toString('hex')}`;
-      await evo.createInstance(instance, `${APP_URL}/api/fision-wa/webhook/${secret}`);
+      try { await evo.createInstance(instance, `${APP_URL}/api/fision-wa/webhook/${secret}`); }
+      catch (e) { throw new HttpError(502, e.upstream ? `O servidor da Evolution recusou a criação da instância (código ${e.upstream}${e.detail ? `: ${e.detail}` : ''}).` : e.message); }
       await sql.unsafe(`INSERT INTO saas.platform_whatsapp(id, instance, hook_hash, state) VALUES (1,$1,$2,'connecting')
         ON CONFLICT (id) DO UPDATE SET instance=excluded.instance, hook_hash=excluded.hook_hash, state='connecting', phone=NULL, connected_at=NULL, updated_at=now()`, [instance, sha(secret)]);
       await log(ctx, 'conectou_whatsapp_fision', instance);
