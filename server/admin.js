@@ -355,6 +355,9 @@ module.exports = function registerAdmin(deps) {
     return { ok: true };
   });
 
+  // ---------- WhatsApp da Fision ----------
+  if (deps.fisionWa) deps.fisionWa.registerAdmin({ adminRoute, log });
+
   // ---------- Chat de suporte ----------
   require('./support').registerAdmin({ adminRoute, log });
 

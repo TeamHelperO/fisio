@@ -266,6 +266,8 @@ route('POST', '/api/signup', async (ctx) => {
     throw e;
   }
   const owner = (await sql.unsafe('SELECT user_id FROM saas.user_index WHERE email=$1', [email]))[0];
+  // WhatsApp da Fision: guarda o número (e se aceitou novidades por lá) e manda as boas-vindas
+  if (owner) await fisionWa.onSignup(clinic, { id: owner.user_id, name }, phone, !!b.whatsapp_opt_in, trialDays());
   const sent = owner ? await sendVerification(clinic, { id: owner.user_id, name, email }) : false;
   return { ok: true, verification_sent: sent, email };
 }, { public: true });
@@ -2715,15 +2717,22 @@ route('POST', '/api/mp/recebimentos/webhook/:clinicId', async (ctx) => {
 
 // ====================== WhatsApp (Evolution API): lembretes e confirmação ======================
 const whatsapp = require('./whatsapp')({ route, requireRole, audit, clinicAccess, APP_URL, sha, checkRate, failRate });
+// WhatsApp da Fision (número da plataforma): boas-vindas, agenda do dia, lembretes e campanhas com consentimento
+const fisionWa = require('./platformWa')({ APP_URL, clinicAccess, sha });
+fisionWa.registerWebhook({ route, checkRate, failRate });
+fisionWa.registerClinic({ route, audit, normPhone: metacapi.normPhone });
 // lembretes de consulta: chamado a cada poucos minutos por um agendador externo (ou pelo servidor local)
 route('GET', '/api/cron/whatsapp', async (ctx) => {
   const secret = process.env.CRON_SECRET;
   if (!secret || ctx.req.headers.authorization !== `Bearer ${secret}`) throw new HttpError(401, 'Não autorizado');
-  return whatsapp.sweep();
+  // lembretes dos pacientes (WhatsApp de cada clínica) e, depois, o WhatsApp da Fision (agenda do dia, lembretes e campanhas)
+  const clinics = await whatsapp.sweep({ deadlineMs: 12000 });
+  const fision = await fisionWa.sweep({ deadlineMs: 13000 }).catch((e) => { console.error('WhatsApp da Fision:', e.message); return { erro: e.message }; });
+  return { ...clinics, fision };
 }, { public: true });
 
 // ====================== Área administrativa da plataforma ======================
-const adminArea = require('./admin')({ hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily: () => lifecycle.daily() });
+const adminArea = require('./admin')({ hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily: () => lifecycle.daily(), fisionWa });
 
 // ====================== Tratamento das requisições ======================
 function clientIp(req) {
@@ -2814,6 +2823,7 @@ async function housekeeping() {
   await sql.unsafe('DELETE FROM saas.password_resets WHERE expires_at < $1', [Date.now() - 24 * 3600e3]);
   await sql.unsafe('DELETE FROM saas.email_verifications WHERE expires_at < $1', [Date.now() - 7 * 24 * 3600e3]);
   await sql.unsafe("DELETE FROM saas.email_log WHERE created_at < now() - interval '180 days'");
+  await sql.unsafe("DELETE FROM saas.wa_platform_log WHERE created_at < now() - interval '400 days'");
   await adminArea.cleanup();
   await adminArea.continueCampaigns().catch((e) => console.error('Campanhas:', e.message));
   return lifecycle.daily();

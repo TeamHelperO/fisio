@@ -19,13 +19,13 @@ function netReason(code) {
   return `falha de rede (${code || 'desconhecida'}). Confira o EVOLUTION_URL no painel administrativo.`;
 }
 
-async function call(method, path, body, { quiet = false } = {}) {
+async function call(method, path, body, { quiet = false, timeoutMs = 15000 } = {}) {
   if (!enabled()) throw new HttpError(503, 'O WhatsApp ainda não foi configurado na plataforma.');
   let res;
   try {
     res = await fetch(base() + path, {
       method, headers: { apikey: config.get('EVOLUTION_API_KEY'), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000),
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     const code = e.cause?.code || e.name || '';
@@ -103,8 +103,8 @@ module.exports = {
     await call('DELETE', `/instance/delete/${enc(name)}`, null, { quiet: true }).catch(() => {});
   },
   // envia texto; devolve o "jid" de destino informado pelo WhatsApp (usado para reconhecer a resposta)
-  async sendText(name, number, text) {
-    const r = await call('POST', `/message/sendText/${enc(name)}`, { number, text });
+  async sendText(name, number, text, { timeoutMs } = {}) {
+    const r = await call('POST', `/message/sendText/${enc(name)}`, { number, text }, timeoutMs ? { timeoutMs } : {});
     return { jid: r.key?.remoteJid || null, id: r.key?.id || null };
   },
 };

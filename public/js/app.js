@@ -145,6 +145,7 @@ function signupScreen() {
     password2: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true }),
     terms: h('input', { type: 'checkbox' }),
     marketing: h('input', { type: 'checkbox' }),
+    whatsapp: h('input', { type: 'checkbox' }),
   };
   const btn = h('button', { class: 'btn primary', type: 'submit' }, `Começar teste grátis de ${TRIAL_DAYS} dias`);
   window.fisionPixel?.track('SignupView', { content_name: 'cadastro' }); // jornada do lead: abriu o cadastro
@@ -155,7 +156,7 @@ function signupScreen() {
     if (!f.terms.checked) return toast('Para continuar, aceite os Termos de Uso e a Política de Privacidade', 'error');
     btn.disabled = true;
     try {
-      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, ref: inviteCode() });
+      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode() });
       // Pixel do Meta: conta criada e teste grátis iniciado (sem dados pessoais)
       window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: 'BRL', value: 'plano' });
       window.fisionPixel?.track('StartTrial', { currency: 'BRL', value: 'plano', predicted_ltv: 'plano' });
@@ -172,6 +173,7 @@ function signupScreen() {
     h('label', { class: 'field' }, h('span', null, 'Confirmar senha'), f.password2),
     h('label', { class: 'terms-check' }, f.terms, h('span', null, 'Li e aceito os ', h('a', { href: '/termos.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: '/privacidade.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), '.')),
     h('label', { class: 'terms-check' }, f.marketing, h('span', null, 'Quero receber novidades, dicas e ofertas da Fision por e-mail (opcional — dá para cancelar a qualquer momento).')),
+    h('label', { class: 'terms-check' }, f.whatsapp, h('span', null, 'Quero receber novidades, lembretes e ofertas da Fision pelo WhatsApp (opcional — para sair, é só responder SAIR).')),
     btn,
     h('p', { class: 'auth-switch' }, 'Já tem conta? ', h('a', { href: '#/', onclick: (e) => { e.preventDefault(); loginScreen(); } }, 'Entrar')));
   authShell(form); setTimeout(() => f.clinic_name.focus(), 50);

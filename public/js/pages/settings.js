@@ -5,6 +5,7 @@ import { recebimentosTab } from './paylink.js';
 import { portalSettingsTab } from './portal.js';
 import { whatsappTab } from './whatsapp.js';
 import { affiliateTab } from './affiliate.js';
+import { phoneField } from '../phone.js';
 
 
 const refresh = () => dispatchEvent(new Event('fisio:refresh'));
@@ -68,6 +69,26 @@ async function usuarios(body) {
 
 async function seguranca(body) {
   const mk = await get('/me/marketing').catch(() => ({ opt_in: false }));
+  const wa = await get('/me/whatsapp').catch(() => ({ phone: '', marketing: false, agenda: false, available: false }));
+  const waPhone = phoneField({ value: wa.phone || state.settings?.phone || '' });
+  const waAgenda = h('input', { type: 'checkbox', checked: wa.agenda });
+  const waMk = h('input', { type: 'checkbox', checked: wa.marketing });
+  const waSave = h('button', { class: 'btn primary', type: 'button' }, 'Salvar');
+  waSave.onclick = async () => {
+    if ((waAgenda.checked || waMk.checked) && !waPhone.valid()) { waPhone.focus(); return toast('Informe o seu WhatsApp completo, com DDD', 'error'); }
+    waSave.disabled = true;
+    try { await put('/me/whatsapp', { phone: waPhone.value(), agenda: waAgenda.checked, marketing: waMk.checked }); toast('Preferências do WhatsApp salvas'); }
+    catch (e) { toast(e.message, 'error'); }
+    waSave.disabled = false;
+  };
+  const mine = state.user?.role === 'fisio';
+  const waCard = h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'WhatsApp da Fision')), h('div', { class: 'card-body stack' },
+    h('p', { class: 'muted', style: { margin: 0 } }, 'Mensagens enviadas pelo número oficial da Fision para você (não para os seus pacientes).'),
+    h('label', { class: 'field' }, h('span', null, 'Seu WhatsApp'), waPhone.el),
+    h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, waAgenda, h('span', null, `Receber minha agenda do dia pelo WhatsApp, todo dia de manhã (${mine ? 'os meus atendimentos' : 'os atendimentos da clínica'}). `, h('small', null, 'Os pacientes aparecem só com o primeiro nome e a inicial do sobrenome.'))),
+    h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, waMk, h('span', null, 'Receber novidades, lembretes e ofertas da Fision pelo WhatsApp. ', h('small', null, 'Para sair a qualquer momento, desmarque aqui ou responda SAIR.'))),
+    wa.available ? null : h('small', { class: 'help' }, 'O WhatsApp da Fision ainda está sendo ativado. Suas escolhas ficam salvas e passam a valer assim que ele estiver no ar.'),
+    h('div', null, waSave)));
   const mkBox = h('input', { type: 'checkbox', checked: mk.opt_in, onchange: async () => {
     try { await put('/me/marketing', { opt_in: mkBox.checked }); toast(mkBox.checked ? 'Você vai receber as novidades por e-mail' : 'Você não vai mais receber e-mails de novidades'); }
     catch (e) { mkBox.checked = !mkBox.checked; toast(e.message, 'error'); }
@@ -92,6 +113,7 @@ async function seguranca(body) {
           'Proteções contra XSS, CSRF e clickjacking (cabeçalhos de segurança)'].map((t) => h('li', null, t)))))),
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Comunicação')), h('div', { class: 'card-body' },
       h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, mkBox, h('span', null, 'Receber novidades, dicas e ofertas da Fision por e-mail. ', h('small', null, 'Avisos sobre a sua conta e a assinatura continuam sendo enviados.'))))),
+    waCard,
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Tutorial')), h('div', { class: 'card-body row', style: { flexWrap: 'wrap', gap: '12px' } },
       h('span', { class: 'grow' }, 'Rever o tour pelas principais telas do sistema.'),
       h('button', { class: 'btn', onclick: () => import('../tour.js').then((m) => m.startTour()) }, 'Ver tutorial'))));

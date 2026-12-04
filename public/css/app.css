@@ -597,3 +597,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .opinion { max-width: 640px; }
 .opinion-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .opinion-choices.nps .btn { min-width: 42px; justify-content: center; padding-left: 0; padding-right: 0; }
+
+/* /admin → WhatsApp da Fision */
+.wa-block { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.wa-block textarea { resize: vertical; }

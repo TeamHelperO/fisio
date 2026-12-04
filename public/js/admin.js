@@ -143,7 +143,7 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
 function buildShell() {
   const nav = h('nav', { class: 'nav' }, NAV.map(([p, l, ic]) => h('a', { href: `#/${p}`, 'data-path': p, onclick: () => app.classList.remove('menu-open') }, icon(ic), h('span', { class: 'grow' }, l))));
   const content = h('main', { class: 'content', tabindex: '-1' });
@@ -171,7 +171,7 @@ function buildShell() {
   window.__supNavRefresh = pollSup;
 }
 
-const PAGES = { dashboard, suporte, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria };
+const PAGES = { dashboard, suporte, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria };
 let seq = 0;
 async function router() {
   if (!me) return;
@@ -285,6 +285,142 @@ async function clinicas(view) {
   view.append(head('Clínicas', `${list.length} clínica(s) cadastrada(s). Contagens agregadas apenas — sem acesso a dados de pacientes.`),
     card('Lista de clínicas', wrap, h('div', { class: 'row' }, search, status)));
   render();
+}
+
+// ---------------- WhatsApp da Fision (número da plataforma) ----------------
+async function whatsapp(view) {
+  const d = await get(A('/whatsapp'));
+  const tones = { open: ['green', 'Conectado'], connecting: ['amber', 'Aguardando QR'], close: ['gray', 'Desconectado'] };
+  view.append(head('WhatsApp da Fision', 'O número oficial da Fision: boas-vindas a cada cadastro, agenda do dia para quem pedir e lembretes e campanhas para quem aceitou receber.'));
+  if (!d.configured) {
+    view.append(h('div', { class: 'notice' }, icon('alert'), h('div', null, 'Primeiro cadastre o servidor da Evolution API (EVOLUTION_URL e EVOLUTION_API_KEY) em ', h('a', { href: '#/apis' }, 'APIs e integrações'), '.')));
+    return;
+  }
+  const s30 = d.sent_30d || {};
+  view.append(h('div', { class: 'kpis' },
+    kpi('Conexão', (tones[d.state] || tones.close)[1], 'phone', d.phone ? `+${d.phone}` : 'nenhum número conectado', d.state === 'open' ? 'good' : 'warn'),
+    kpi('Aceitaram novidades', d.counts.marketing, 'check', `de ${d.counts.total} com WhatsApp cadastrado`, 'good'),
+    kpi('Agenda do dia ativada', d.counts.agenda, 'calendar', 'fisioterapeutas que pediram'),
+    kpi('Enviadas em 30 dias', (s30.boas_vindas || 0) + (s30.agenda || 0) + (s30.lembretes || 0) + (s30.campanhas || 0), 'send', `boas-vindas ${s30.boas_vindas || 0} · agenda ${s30.agenda || 0} · lembretes ${s30.lembretes || 0} · campanhas ${s30.campanhas || 0}`)));
+
+  // conexão (QR Code)
+  const connBody = h('div', { class: 'card-body stack' });
+  let poll = null;
+  const stopPoll = () => { clearInterval(poll); poll = null; };
+  const showQr = (r) => {
+    if (r.state === 'open') { stopPoll(); toast('WhatsApp da Fision conectado'); refresh(); return; }
+    connBody.replaceChildren(h('p', null, 'No celular do número da Fision: WhatsApp → Aparelhos conectados → Conectar um aparelho, e aponte para o código abaixo. O código muda a cada ~40 segundos.'),
+      r.qr ? h('img', { src: r.qr, alt: 'QR Code do WhatsApp', style: { width: '260px', height: '260px', background: '#fff', borderRadius: '12px', padding: '8px' } }) : h('p', null, 'Gerando o QR Code…'),
+      r.pairingCode ? h('p', null, 'Ou use o código de pareamento: ', h('b', null, r.pairingCode)) : null,
+      h('div', null, h('button', { class: 'btn', onclick: () => { stopPoll(); refresh(); } }, 'Cancelar')));
+  };
+  const connect = async (btn) => {
+    btn.disabled = true;
+    try {
+      const r = await post(A('/whatsapp/connect'));
+      showQr(r);
+      if (r.state !== 'open') poll = setInterval(async () => { if (!location.hash.startsWith('#/whatsapp')) return stopPoll(); try { showQr(await get(A('/whatsapp/qr'))); } catch { /* tenta de novo */ } }, 4000);
+    } catch (e) { toast(e.message, 'error'); btn.disabled = false; }
+  };
+  const testPhone = phoneField({});
+  const testBtn = h('button', { class: 'btn' }, icon('send', 15), 'Enviar teste');
+  testBtn.onclick = async () => {
+    if (!testPhone.valid()) return toast('Informe o número completo', 'error');
+    testBtn.disabled = true;
+    try { await post(A('/whatsapp/test'), { phone: testPhone.value() }); toast('Mensagem de teste enviada'); } catch (e) { toast(e.message, 'error'); }
+    testBtn.disabled = false;
+  };
+  if (d.state === 'open') {
+    connBody.append(h('div', { class: 'notice ok' }, icon('check'), h('div', null, 'Conectado ao número ', h('b', null, `+${d.phone || '—'}`), d.connected_at ? ` desde ${fmtTs(d.connected_at)}` : '', '.')),
+      h('div', { class: 'field' }, h('span', null, 'Enviar uma mensagem de teste'), h('div', { class: 'row', style: { flexWrap: 'wrap' } }, h('div', { style: { flex: '1', minWidth: '240px' } }, testPhone.el), testBtn)),
+      h('div', null, h('button', { class: 'btn ghost', onclick: async () => {
+        if (!(await confirmDialog('Desconectar o WhatsApp da Fision? Boas-vindas, agenda do dia, lembretes e campanhas param até conectar de novo.', { danger: true, okLabel: 'Desconectar' }))) return;
+        try { await post(A('/whatsapp/disconnect')); toast('Desconectado'); refresh(); } catch (e) { toast(e.message, 'error'); }
+      } }, 'Desconectar')));
+  } else {
+    const b = h('button', { class: 'btn primary' }, icon('phone', 15), d.state === 'connecting' ? 'Mostrar o QR Code' : 'Conectar o número da Fision');
+    b.onclick = () => connect(b);
+    connBody.append(h('p', null, 'Use um número exclusivo da Fision (de preferência WhatsApp Business). Ele vai mandar as mensagens automáticas e as campanhas para os fisioterapeutas.'),
+      h('div', { class: 'notice' }, icon('alert'), h('div', null, 'O WhatsApp pode bloquear números que enviam muitas mensagens para quem não conhece o número. Por isso as mensagens saem uma a uma, com intervalo, e campanhas vão só para quem aceitou receber.')),
+      h('div', null, b));
+  }
+  view.append(card('Conexão', connBody));
+
+  // mensagens automáticas
+  const st = d.settings;
+  const vars = (list) => h('small', { class: 'help' }, 'Variáveis: ', list.map((v) => h('code', { style: { marginRight: '6px' } }, `{${v}}`)));
+  const block = (title, when, cfg, list) => {
+    const on = h('input', { type: 'checkbox', checked: cfg.on });
+    const text = h('textarea', { class: 'input', rows: 5, maxlength: 1500, value: cfg.text });
+    text.value = cfg.text;
+    return { on, text, el: h('div', { class: 'wa-block' }, h('label', { class: 'terms-check', style: { color: 'var(--text)', fontWeight: 600 } }, on, h('span', null, title)), h('small', { class: 'muted' }, when), text, vars(list)) };
+  };
+  const W = block('Boas-vindas a cada novo cadastro', 'Sai logo depois do cadastro para o WhatsApp informado (mensagem de serviço, para todos).', st.welcome, ['nome', 'clinica', 'dias', 'link']);
+  const G = block('Agenda do dia', 'Todo dia de manhã, para quem ativou em Configurações → Minha conta. Só sai se houver atendimentos.', st.agenda, ['nome', 'data', 'agenda', 'total', 'clinica']);
+  const AU = Object.fromEntries(Object.entries(st.auto).map(([k, cfg]) => [k, block(`Lembrete: ${d.auto_labels[k]}`, 'Só para quem aceitou receber novidades. Sai entre 9h e 20h, no máximo 1 lembrete por dia, com "responda SAIR" no final.', cfg, k === 'inactive' ? ['nome', 'clinica', 'dias', 'link'] : ['nome', 'clinica', 'link'])]));
+  const saveMsgs = h('button', { class: 'btn primary' }, 'Salvar mensagens');
+  saveMsgs.onclick = async () => {
+    saveMsgs.disabled = true;
+    try {
+      await put(A('/whatsapp/settings'), { welcome: { on: W.on.checked, text: W.text.value }, agenda: { on: G.on.checked, text: G.text.value },
+        auto: Object.fromEntries(Object.entries(AU).map(([k, b]) => [k, { on: b.on.checked, text: b.text.value }])) });
+      toast('Mensagens salvas');
+    } catch (e) { toast(e.message, 'error'); }
+    saveMsgs.disabled = false;
+  };
+  view.append(h('div', { style: { height: '16px' } }), card('Mensagens automáticas', h('div', { class: 'card-body stack' }, W.el, G.el, ...Object.values(AU).map((b) => b.el), h('div', null, saveMsgs))));
+
+  // campanhas
+  const cName = h('input', { class: 'input', maxlength: 120, placeholder: 'Ex.: Novidade: chat de suporte' });
+  const cAud = h('select', { class: 'input' }, Object.entries(d.audiences).map(([k, l]) => h('option', { value: k }, l)));
+  const cText = h('textarea', { class: 'input', rows: 5, maxlength: 1500, placeholder: 'Oi, {nome}! …' });
+  const cSave = h('button', { class: 'btn primary' }, 'Salvar campanha');
+  cSave.onclick = async () => {
+    cSave.disabled = true;
+    try { await post(A('/whatsapp/campaigns'), { name: cName.value, audience: cAud.value, text: cText.value }); toast('Campanha salva. Confira e envie na lista abaixo.'); refresh(); }
+    catch (e) { toast(e.message, 'error'); cSave.disabled = false; }
+  };
+  const ST = { rascunho: ['gray', 'Rascunho'], enviando: ['amber', 'Enviando'], pausada: ['blue', 'Pausada'], enviada: ['green', 'Enviada'] };
+  const sendLoop = async (c) => {
+    const pv = await get(A(`/whatsapp/campaigns/${c.id}/preview`));
+    if (!pv.total) return toast('Ninguém neste público aceitou receber mensagens da Fision pelo WhatsApp.', 'error');
+    const ok = await confirmDialog(`Enviar "${c.name}" para ${pv.total} pessoa(s)? Exemplo da mensagem:\n\n${pv.sample}`, { okLabel: 'Enviar agora' });
+    if (!ok) return;
+    const bar = h('div', { class: 'progress' }, h('div', { class: 'progress-fill', style: { width: '0%' } }));
+    const label = h('p', null, 'Enviando… mantenha esta página aberta. Se fechar, o envio continua na próxima rotina automática.');
+    const m = modal({ title: `Enviando: ${c.name}`, body: h('div', { class: 'stack' }, label, bar), actions: [h('button', { class: 'btn', onclick: () => { stopped = true; m.close(); } }, 'Fechar')] });
+    let stopped = false;
+    while (!stopped) {
+      let r;
+      try { r = await post(A(`/whatsapp/campaigns/${c.id}/send`)); } catch (e) { toast(e.message, 'error'); break; }
+      const pct = r.total ? Math.round(((r.sent + r.failed) / r.total) * 100) : 100;
+      bar.firstChild.style.width = `${pct}%`;
+      label.textContent = `${r.sent} enviada(s)${r.failed ? `, ${r.failed} falha(s)` : ''} de ${r.total}.`;
+      if (r.done) { toast('Campanha enviada'); break; }
+    }
+    if (!stopped) setTimeout(() => { m.close(); refresh(); }, 1200);
+  };
+  const campRows = d.campaigns.map((c) => h('tr', null,
+    h('td', null, h('b', null, c.name), h('div', null, h('small', { class: 'muted' }, c.text.slice(0, 90)))), h('td', null, d.audiences[c.audience] || c.audience),
+    h('td', null, pill(...(ST[c.status] || ['gray', c.status]))), h('td', { class: 'right nowrap' }, c.total ? `${c.sent}/${c.total}${c.failed ? ` (${c.failed} falha)` : ''}` : '—'),
+    h('td', { class: 'nowrap' }, fmtTs(c.finished_at || c.started_at || c.created_at)),
+    h('td', { class: 'actions nowrap' },
+      c.status !== 'enviada' ? h('button', { class: 'btn sm primary', onclick: () => sendLoop(c) }, c.status === 'rascunho' ? 'Enviar' : 'Continuar') : null, ' ',
+      c.status === 'enviando' ? h('button', { class: 'btn sm', onclick: async () => { await post(A(`/whatsapp/campaigns/${c.id}/pause`)); refresh(); } }, 'Pausar') : null, ' ',
+      c.status !== 'enviando' ? h('button', { class: 'btn sm ghost', onclick: async () => { if (await confirmDialog(`Excluir a campanha "${c.name}"?`, { danger: true, okLabel: 'Excluir' })) { try { await del(A(`/whatsapp/campaigns/${c.id}`)); refresh(); } catch (e) { toast(e.message, 'error'); } } } }, 'Excluir') : null)));
+  view.append(h('div', { style: { height: '16px' } }), card('Campanhas de remarketing', h('div', { class: 'card-body stack' },
+    h('div', { class: 'notice info' }, icon('shield'), h('div', null, 'Só vão para quem aceitou receber novidades da Fision pelo WhatsApp (no cadastro ou em Minha conta). Toda mensagem termina com "responda SAIR", e quem responde sai na hora.')),
+    h('div', { class: 'grid g2' }, h('label', { class: 'field' }, h('span', null, 'Nome da campanha (só para você)'), cName), h('label', { class: 'field' }, h('span', null, 'Para quem'), cAud)),
+    h('label', { class: 'field' }, h('span', null, 'Mensagem'), cText, vars(['nome', 'clinica', 'link'])),
+    h('div', null, cSave),
+    d.campaigns.length ? table(['Campanha', 'Público', 'Situação', 'Enviadas', 'Data', ''], campRows) : empty('Nenhuma campanha ainda.'))));
+
+  // contatos
+  const contacts = await get(A('/whatsapp/contacts'));
+  view.append(h('div', { style: { height: '16px' } }), card(`Contatos (${contacts.length})`, contacts.length ? table(['Pessoa', 'Clínica', 'WhatsApp', 'Novidades', 'Agenda do dia'], contacts.map((c) => h('tr', null,
+    h('td', null, c.name || '—'), h('td', null, c.clinic_name), h('td', { class: 'nowrap' }, c.phone),
+    h('td', null, c.marketing ? pill('green', `Aceitou${c.marketing_at ? ` em ${fmtDay(c.marketing_at)}` : ''}`) : c.marketing_revoked_at ? pill('gray', `Saiu em ${fmtDay(c.marketing_revoked_at)}`) : pill('gray', 'Não aceitou')),
+    h('td', null, c.agenda ? pill('blue', 'Ativada') : '—')))) : empty('Ninguém cadastrou WhatsApp ainda.')));
 }
 
 // ---------------- Suporte (chat com as clínicas) ----------------
@@ -954,7 +1090,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', respondeu_suporte: 'Respondeu no suporte', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

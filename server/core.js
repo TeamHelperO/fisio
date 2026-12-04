@@ -467,6 +467,37 @@ CREATE TABLE IF NOT EXISTS saas.feedback (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS feedback_created ON saas.feedback(created_at DESC);
+-- WhatsApp da Fision (número da plataforma): conexão, contatos com consentimento, envios e campanhas
+CREATE TABLE IF NOT EXISTS saas.platform_whatsapp (
+  id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  instance text, hook_hash text, state text, phone text, connected_at timestamptz,
+  settings text, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS saas.user_whatsapp (
+  clinic_id integer NOT NULL REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  user_id integer NOT NULL,
+  name text, phone text, phone_key text, jid text,
+  marketing boolean NOT NULL DEFAULT false, marketing_at timestamptz, marketing_revoked_at timestamptz, marketing_source text,
+  agenda boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (clinic_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS user_whatsapp_phone ON saas.user_whatsapp(phone_key);
+CREATE TABLE IF NOT EXISTS saas.wa_platform_log (
+  id serial PRIMARY KEY,
+  ref text UNIQUE, kind text NOT NULL,
+  clinic_id integer REFERENCES saas.clinics(id) ON DELETE SET NULL, user_id integer,
+  phone text, status text NOT NULL, error text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wa_platform_log_kind ON saas.wa_platform_log(kind, created_at DESC);
+CREATE TABLE IF NOT EXISTS saas.wa_campaigns (
+  id serial PRIMARY KEY,
+  name text NOT NULL, text text NOT NULL, audience text NOT NULL,
+  status text NOT NULL DEFAULT 'rascunho',
+  total integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 0, failed integer NOT NULL DEFAULT 0,
+  created_by text, created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz
+);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.
