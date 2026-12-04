@@ -143,16 +143,19 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
+// o que cada pessoa pode abrir: administrador (acesso total) vê tudo; funcionário só o que o cargo libera
+const can = (p) => !!me && (me.full || p === 'conta' || (p === 'clinicas' ? me.permissions.some((k) => k === 'clinicas' || k === 'clinicas_editar') : p !== 'admins' && me.permissions.includes(p)));
+const homePage = () => NAV.map(([p]) => p).find(can) || 'conta';
 function buildShell() {
-  const nav = h('nav', { class: 'nav' }, NAV.map(([p, l, ic]) => h('a', { href: `#/${p}`, 'data-path': p, onclick: () => app.classList.remove('menu-open') }, icon(ic), h('span', { class: 'grow' }, l))));
+  const nav = h('nav', { class: 'nav' }, NAV.filter(([p]) => can(p)).map(([p, l, ic]) => h('a', { href: `#/${p}`, 'data-path': p, onclick: () => app.classList.remove('menu-open') }, icon(ic), h('span', { class: 'grow' }, l))));
   const content = h('main', { class: 'content', tabindex: '-1' });
   const initials = me.name.split(' ').filter(Boolean).slice(0, 2).map((s) => s[0]).join('').toUpperCase();
   const app = h('div', { class: 'app' },
     h('aside', { class: 'sidebar' },
       h('div', { class: 'brand' }, brandLogo('Administração', { size: 36 })),
       nav,
-      h('div', { class: 'side-foot' }, h('div', { class: 'avatar' }, initials), h('div', { class: 'who' }, h('b', null, me.name), h('small', null, 'Admin da plataforma')),
+      h('div', { class: 'side-foot' }, h('div', { class: 'avatar' }, initials), h('div', { class: 'who' }, h('b', null, me.name), h('small', null, me.full ? 'Admin da plataforma' : (me.role_name || 'Equipe'))),
         h('button', { class: 'icon-btn', title: 'Sair', 'aria-label': 'Sair', onclick: async () => { try { await post(A('/logout')); } catch { /* ignora */ } me = null; shell = null; loginScreen(); } }, icon('logout')))),
     h('div', { class: 'main' },
       h('header', { class: 'topbar' }, h('button', { class: 'icon-btn', 'aria-label': 'Abrir menu', onclick: () => app.classList.toggle('menu-open') }, icon('menu', 22)), h('b', null, 'Administração')),
@@ -162,6 +165,7 @@ function buildShell() {
   root.replaceChildren(app);
   shell = { nav, content };
   const supLink = nav.querySelector('a[data-path="suporte"]');
+  if (!supLink) { clearInterval(window.__supNav); window.__supNavRefresh = () => {}; return; }
   const supBadge = h('span', { class: 'nav-badge', hidden: true }); supLink.append(supBadge);
   const pollSup = async () => {
     if (!me || !me.totp_enabled || document.hidden) return;
@@ -171,12 +175,12 @@ function buildShell() {
   window.__supNavRefresh = pollSup;
 }
 
-const PAGES = { dashboard, suporte, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria };
+const PAGES = { dashboard, suporte, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria, conta };
 let seq = 0;
 async function router() {
   if (!me) return;
   if (!shell) buildShell();
-  const page = location.hash.replace(/^#\/?/, '').split('?')[0] || 'dashboard';
+  const page = location.hash.replace(/^#\/?/, '').split('?')[0] || homePage();
   shell.nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.path === page));
   const fn = PAGES[page]; const c = shell.content; const my = ++seq;
   if (!me.totp_enabled) {
@@ -188,6 +192,7 @@ async function router() {
     return;
   }
   if (!fn) { c.replaceChildren(empty('Página não encontrada.')); return; }
+  if (!can(page)) { c.replaceChildren(h('div', { class: 'notice' }, icon('shield'), h('div', null, 'O seu cargo não tem acesso a esta área. ', h('a', { href: `#/${homePage()}` }, 'Ir para o início'), '.'))); return; }
   c.replaceChildren(loading());
   const view = h('div');
   try { await fn(view); if (my === seq) { c.replaceChildren(view); window.scrollTo(0, 0); } }
@@ -239,7 +244,7 @@ async function clinicas(view) {
       h('td', null, h('b', null, c.name), h('div', null, h('small', null, `#${c.id} · desde ${fmtDay(c.created_at)}`))), h('td', null, c.owner_email), h('td', null, accessPill(c.access, c)),
       h('td', { class: 'nowrap' }, fmtDay(c.trial_ends_at)), h('td', { class: 'right' }, c.stats?.users ?? '—'), h('td', { class: 'right' }, c.stats?.patients ?? '—'),
       h('td', { class: 'right' }, c.stats?.appts_30d ?? '—'), h('td', { class: 'nowrap' }, c.stats?.last_login ? fmtDT(c.stats.last_login.replace(' ', 'T')) : '—'),
-      h('td', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => manage(c) }, 'Gerenciar'))))) : empty('Nenhuma clínica encontrada.'));
+      h('td', { class: 'actions' }, me.full || me.permissions.includes('clinicas_editar') ? h('button', { class: 'btn sm', onclick: () => manage(c) }, 'Gerenciar') : null)))) : empty('Nenhuma clínica encontrada.'));
   };
   const manage = (c) => {
     const days = h('input', { class: 'input', type: 'number', min: 1, max: 365, value: 7, style: { width: '90px' } });
@@ -1057,39 +1062,114 @@ async function securityCard() {
       : h('button', { class: 'btn primary', onclick: enable }, icon('shield', 15), 'Ativar verificação em duas etapas'))));
 }
 
+function changeMyPassword() {
+  const form = buildForm([{ key: 'current', label: 'Senha atual', type: 'password', required: true, autocomplete: 'current-password' },
+    { key: 'password', label: 'Nova senha', type: 'password', required: true, autocomplete: 'new-password', help: 'Mínimo de 12 caracteres, com letras e números.' }], {}, { cols: 1 });
+  const m = modal({ title: 'Alterar minha senha', body: form, actions: [h('button', { class: 'btn primary', onclick: async () => {
+    if (!form.validate()) return; try { await put(A('/me/password'), form.getValues()); toast('Senha alterada'); m.close(); } catch (e) { toast(e.message, 'error'); }
+  } }, 'Salvar')] });
+}
+
+// ---------------- Minha conta (todas as pessoas da equipe) ----------------
+async function conta(view) {
+  view.append(head('Minha conta', me.full ? 'Administrador com acesso total' : `Cargo: ${me.role_name || '—'}`, h('button', { class: 'btn', onclick: changeMyPassword }, 'Alterar minha senha')),
+    await securityCard());
+}
+
+// ---------------- Equipe e cargos (só administradores com acesso total) ----------------
 async function admins(view) {
-  const list = await get(A('/admins'));
-  const add = () => {
-    const form = buildForm([{ key: 'name', label: 'Nome', required: true, span: true }, { key: 'email', label: 'E-mail', type: 'email', required: true, span: true },
-      { key: 'password', label: 'Senha inicial', type: 'password', required: true, autocomplete: 'new-password', help: 'Mínimo de 12 caracteres, com letras e números.', span: true }], {}, { cols: 1 });
-    const m = modal({ title: 'Novo administrador da plataforma', body: h('div', { class: 'stack' }, form, h('div', { class: 'notice' }, icon('alert'), 'Administradores veem todas as clínicas, assinaturas, contatos e podem alterar chaves de API.')),
-      actions: [h('button', { class: 'btn primary', onclick: async () => { if (!form.validate()) return; try { await post(A('/admins'), form.getValues()); toast('Administrador criado'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); } } }, 'Criar')] });
+  const [list, rd] = await Promise.all([get(A('/admins')), get(A('/roles'))]);
+  const { roles, permissions } = rd;
+  const permLabel = Object.fromEntries(permissions.map((p) => [p.key, p.label]));
+  const roleOptions = [['admin', 'Administrador (acesso total)'], ...roles.map((r) => [String(r.id), r.name])];
+  const roleSelect = (cur) => h('select', { class: 'input' }, roleOptions.map(([v, l]) => h('option', { value: v, selected: String(cur ?? 'admin') === v }, l)));
+
+  // cadastro de pessoa: nome, e-mail, senha e cargo
+  const addPerson = () => {
+    const form = buildForm([{ key: 'name', label: 'Nome', required: true, span: true }, { key: 'email', label: 'E-mail (usado para entrar)', type: 'email', required: true, span: true },
+      { key: 'password', label: 'Senha inicial', type: 'password', required: true, autocomplete: 'new-password', help: 'Mínimo de 12 caracteres, com letras e números. Passe para a pessoa por um canal seguro.', span: true }], {}, { cols: 1 });
+    const sel = roleSelect(roles[0]?.id ?? 'admin');
+    const hint = h('small', { class: 'help' });
+    const paint = () => {
+      const r = roles.find((x) => String(x.id) === sel.value);
+      hint.textContent = r ? `Vai ver: ${r.permissions.map((k) => permLabel[k]).join(', ')}.` : 'Acesso total: vê tudo e pode cadastrar outras pessoas e cargos.';
+    };
+    sel.addEventListener('change', paint); paint();
+    const m = modal({ title: 'Nova pessoa na equipe', body: h('div', { class: 'stack' }, form,
+      h('label', { class: 'field' }, h('span', null, 'Cargo'), sel, hint),
+      roles.length ? null : h('div', { class: 'notice info' }, icon('alert'), h('div', null, 'Ainda não há cargos. Crie um em "Cargos" para cadastrar funcionários com acesso limitado.')),
+      h('small', { class: 'help' }, 'No primeiro acesso a pessoa precisará ativar a verificação em duas etapas (app autenticador no celular).')),
+    actions: [h('button', { class: 'btn primary', onclick: async () => {
+      if (!form.validate()) return;
+      try { await post(A('/admins'), { ...form.getValues(), role_id: sel.value }); toast('Pessoa cadastrada'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
+    } }, 'Cadastrar')] });
   };
-  const changePw = () => {
-    const form = buildForm([{ key: 'current', label: 'Senha atual', type: 'password', required: true, autocomplete: 'current-password' },
-      { key: 'password', label: 'Nova senha', type: 'password', required: true, autocomplete: 'new-password', help: 'Mínimo de 12 caracteres.' }], {}, { cols: 1 });
-    const m = modal({ title: 'Alterar minha senha', body: form, actions: [h('button', { class: 'btn primary', onclick: async () => {
-      if (!form.validate()) return; try { await put(A(`/admins/${me.id}`), form.getValues()); toast('Senha alterada'); m.close(); } catch (e) { toast(e.message, 'error'); }
+  const editPerson = (a) => {
+    const name = h('input', { class: 'input', value: a.name, maxlength: 120 });
+    const sel = roleSelect(a.role_id);
+    const pw = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'deixe em branco para não mudar' });
+    const m = modal({ title: a.name, body: h('div', { class: 'stack' },
+      h('label', { class: 'field' }, h('span', null, 'Nome'), name),
+      h('label', { class: 'field' }, h('span', null, 'Cargo'), sel),
+      h('label', { class: 'field' }, h('span', null, 'Nova senha'), pw, h('small', { class: 'help' }, 'Mínimo de 12 caracteres. A pessoa será desconectada.'))),
+    actions: [h('button', { class: 'btn primary', onclick: async () => {
+      const body = { name: name.value, role_id: sel.value };
+      if (pw.value) body.password = pw.value;
+      try { await put(A(`/admins/${a.id}`), body); toast('Alterações salvas'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
     } }, 'Salvar')] });
   };
-  view.append(head('Administradores', 'Quem pode acessar esta área', h('div', { class: 'row' }, h('button', { class: 'btn', onclick: changePw }, 'Alterar minha senha'), h('button', { class: 'btn primary', onclick: add }, icon('plus', 15), 'Novo administrador'))),
-    await securityCard(),
-    card('Administradores da plataforma', table(['Nome', 'E-mail', 'Criado', 'Último acesso', 'Duas etapas', 'Situação', ''], list.map((a) => h('tr', null,
-      h('td', null, h('b', null, a.name), a.id === me.id ? h('div', null, h('small', null, 'você')) : null), h('td', null, a.email), h('td', { class: 'nowrap' }, fmtDay(a.created_at)),
+
+  // cargo: nome + lista de funções (checklist)
+  const editRole = (r) => {
+    const name = h('input', { class: 'input', value: r?.name || '', maxlength: 80, placeholder: 'Ex.: Atendimento, Financeiro, Marketing' });
+    const set = new Set(r?.permissions || []);
+    const boxes = permissions.map((p) => h('label', { class: 'check role-perm' }, h('input', { type: 'checkbox', value: p.key, checked: set.has(p.key) }),
+      h('span', null, h('b', null, p.label), h('small', null, p.help))));
+    const all = h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { const on = boxes.some((b) => !b.firstChild.checked); boxes.forEach((b) => { b.firstChild.checked = on; }); } }, 'Marcar/desmarcar todas');
+    const m = modal({ title: r ? `Cargo: ${r.name}` : 'Novo cargo', body: h('div', { class: 'stack' },
+      h('label', { class: 'field' }, h('span', null, 'Nome do cargo'), name),
+      h('div', { class: 'field' }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', null, 'Funções do cargo (o que a pessoa pode ver e fazer)'), all),
+        h('div', { class: 'role-perms' }, boxes)),
+      h('small', { class: 'help' }, 'Cadastrar pessoas e mudar cargos fica sempre só com administradores de acesso total.')),
+    actions: [
+      r ? h('button', { class: 'btn danger', style: { marginRight: 'auto' }, onclick: async () => {
+        if (!(await confirmDialog(`Excluir o cargo "${r.name}"?`, { danger: true, okLabel: 'Excluir' }))) return;
+        try { await del(A(`/roles/${r.id}`)); toast('Cargo excluído'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
+      } }, icon('trash', 15), 'Excluir') : null,
+      h('button', { class: 'btn primary', onclick: async () => {
+        const body = { name: name.value, permissions: boxes.filter((b) => b.firstChild.checked).map((b) => b.firstChild.value) };
+        try { r ? await put(A(`/roles/${r.id}`), body) : await post(A('/roles'), body); toast('Cargo salvo'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
+      } }, 'Salvar cargo')].filter(Boolean) });
+    setTimeout(() => name.focus(), 50);
+  };
+
+  view.append(head('Equipe e cargos', 'Administradores e funcionários que acessam este painel', h('div', { class: 'row' },
+    h('button', { class: 'btn', onclick: () => editRole(null) }, icon('plus', 15), 'Novo cargo'),
+    h('button', { class: 'btn primary', onclick: addPerson }, icon('plus', 15), 'Nova pessoa'))),
+    card('Pessoas', table(['Nome', 'E-mail', 'Cargo', 'Último acesso', 'Duas etapas', 'Situação', ''], list.map((a) => h('tr', null,
+      h('td', null, h('b', null, a.name), a.id === me.id ? h('div', null, h('small', null, 'você')) : null), h('td', null, a.email),
+      h('td', null, a.role_id ? pill('blue', a.role_name) : pill('green', 'Administrador')),
       h('td', { class: 'nowrap' }, fmtTs(a.last_login)), h('td', null, a.totp_enabled ? pill('green', 'Ativa') : pill('amber', 'Não')), h('td', null, a.active ? pill('green', 'Ativo') : pill('gray', 'Inativo')),
-      h('td', { class: 'actions' }, a.id !== me.id && a.totp_enabled ? h('button', { class: 'btn sm ghost', title: 'Para quando o administrador perdeu o celular e os códigos', onclick: async () => {
-        if (!(await confirmDialog(`Desligar a verificação em duas etapas de ${a.name}? Use só se ele perdeu o celular e os códigos de recuperação. Ele poderá entrar só com a senha e deverá ativar de novo.`, { danger: true, okLabel: 'Desligar' }))) return;
+      h('td', { class: 'actions' }, a.id !== me.id ? h('button', { class: 'btn sm', onclick: () => editPerson(a) }, icon('edit', 14), 'Editar') : null,
+        a.id !== me.id && a.totp_enabled ? h('button', { class: 'btn sm ghost', title: 'Para quando a pessoa perdeu o celular e os códigos', onclick: async () => {
+        if (!(await confirmDialog(`Desligar a verificação em duas etapas de ${a.name}? Use só se a pessoa perdeu o celular e os códigos de recuperação. Ela poderá entrar só com a senha e deverá ativar de novo.`, { danger: true, okLabel: 'Desligar' }))) return;
         try { await put(A(`/admins/${a.id}`), { reset_2fa: true }); toast('Verificação em duas etapas desligada'); refresh(); } catch (e) { toast(e.message, 'error'); }
-      } }, 'Zerar 2 etapas') : null, a.id !== me.id ? h('button', { class: 'btn sm', onclick: async () => {
+      } }, 'Zerar 2 etapas') : null, a.id !== me.id ? h('button', { class: 'btn sm ghost', onclick: async () => {
         if (a.active && !(await confirmDialog(`Desativar o acesso de ${a.name}?`, { danger: true, okLabel: 'Desativar' }))) return;
         try { await put(A(`/admins/${a.id}`), { active: !a.active }); refresh(); } catch (e) { toast(e.message, 'error'); }
-      } }, a.active ? 'Desativar' : 'Reativar') : null))))));
+      } }, a.active ? 'Desativar' : 'Reativar') : null))))),
+    card('Cargos', roles.length ? table(['Cargo', 'Funções', 'Pessoas', ''], roles.map((r) => h('tr', null,
+      h('td', null, h('b', null, r.name)),
+      h('td', null, h('div', { class: 'role-tags' }, r.permissions.map((k) => pill('gray', permLabel[k] || k)))),
+      h('td', { class: 'right' }, r.members),
+      h('td', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => editRole(r) }, icon('edit', 14), 'Editar')))))
+      : empty('Nenhum cargo ainda. Crie cargos como "Atendimento" ou "Financeiro" e marque as funções de cada um.')));
 }
 
 // ---------------- Registro de ações ----------------
 async function auditoria(view) {
   const list = await get(A('/audit'));
-  const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', alterou_admin: 'Alterou administrador',
+  const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', criou_funcionario: 'Cadastrou funcionário', criou_cargo: 'Criou cargo', alterou_cargo: 'Alterou cargo', excluiu_cargo: 'Excluiu cargo', alterou_admin: 'Alterou administrador',
     alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),

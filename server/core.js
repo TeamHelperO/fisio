@@ -498,6 +498,14 @@ CREATE TABLE IF NOT EXISTS saas.wa_campaigns (
   total integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 0, failed integer NOT NULL DEFAULT 0,
   created_by text, created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz
 );
+-- Equipe da plataforma: cargos com permissões (lista de áreas liberadas). admins.role_id NULL = administrador com acesso total
+CREATE TABLE IF NOT EXISTS saas.admin_roles (
+  id serial PRIMARY KEY,
+  name text NOT NULL UNIQUE,
+  permissions text NOT NULL DEFAULT '[]',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE saas.admins ADD COLUMN IF NOT EXISTS role_id integer REFERENCES saas.admin_roles(id);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.

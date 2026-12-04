@@ -22,6 +22,45 @@ const SESSION_HOURS = 4;
 const APP_BASE = () => (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// ---------- Cargos: áreas do painel que podem ser liberadas a um funcionário ----------
+// "Equipe e cargos" (criar funcionários, mudar permissões) fica só com administradores de acesso total.
+const PERMS = [
+  ['dashboard', 'Dashboard', 'Ver os números gerais da plataforma'],
+  ['suporte', 'Suporte', 'Atender o chat de suporte e ver as opiniões dos clientes'],
+  ['whatsapp', 'WhatsApp da Fision', 'Conectar o número, editar mensagens e enviar campanhas'],
+  ['clinicas', 'Clínicas (ver)', 'Ver a lista de clínicas, assinaturas e contagens'],
+  ['clinicas_editar', 'Clínicas (editar e excluir)', 'Alterar nome e telefone e excluir clínicas'],
+  ['financeiro', 'Financeiro', 'Ver receitas, assinaturas e pagamentos'],
+  ['recebimentos', 'Recebimentos e taxas', 'Ver os recebimentos das clínicas pelo app'],
+  ['usuarios', 'Usuários e marketing', 'Ver usuários das clínicas e exportar contatos de marketing'],
+  ['apis', 'APIs e integrações', 'Ver e alterar chaves de API e o servidor de e-mail'],
+  ['emails', 'E-mails', 'Editar modelos de e-mail e ver o histórico de envios'],
+  ['campanhas', 'Campanhas de e-mail', 'Criar e enviar campanhas de e-mail marketing'],
+  ['afiliados', 'Afiliados', 'Ver afiliados, alterar a taxa e marcar comissões como pagas'],
+  ['auditoria', 'Registro de ações', 'Ver o que cada pessoa fez no painel'],
+];
+const PERM_KEYS = new Set(PERMS.map(([k]) => k));
+// permissão exigida por rota (qualquer uma da lista basta). null = qualquer pessoa logada; ['*'] = só acesso total
+function permFor(method, path) {
+  const p = path.replace(/^\/api\/admin/, '');
+  if (p === '/me' || p === '/me/password' || p.startsWith('/2fa') || p === '/logout') return null;
+  if (p === '/dashboard') return ['dashboard'];
+  if (p.startsWith('/support') || p === '/feedback') return ['suporte'];
+  if (p.startsWith('/whatsapp')) return ['whatsapp'];
+  if (p.startsWith('/clinics')) return method === 'GET' ? ['clinicas', 'clinicas_editar'] : ['clinicas_editar'];
+  if (p === '/finance') return ['financeiro'];
+  if (p === '/receivables') return ['recebimentos'];
+  if (p === '/users' || p.startsWith('/marketing')) return ['usuarios'];
+  if (p.startsWith('/config')) return ['apis'];
+  if (p === '/email/status' || p === '/email/verify' || p === '/email/test') return ['apis', 'emails', 'usuarios'];
+  if (p.startsWith('/email')) return ['emails'];
+  if (p.startsWith('/campaigns')) return ['campanhas'];
+  if (p.startsWith('/affiliate') || p.startsWith('/commissions')) return ['afiliados'];
+  if (p === '/audit') return ['auditoria'];
+  return ['*']; // administradores, cargos e qualquer rota nova não listada: só acesso total
+}
+const cleanPerms = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((k) => PERM_KEYS.has(k)))];
+
 module.exports = function registerAdmin(deps) {
   const { hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily } = deps;
 
@@ -38,8 +77,12 @@ module.exports = function registerAdmin(deps) {
     if (!token) return null;
     const s = (await sql.unsafe('SELECT * FROM saas.admin_sessions WHERE token_hash=$1', [sha(token)]))[0];
     if (!s || s.expires_at < Date.now()) { if (s) await sql.unsafe('DELETE FROM saas.admin_sessions WHERE token_hash=$1', [s.token_hash]); return null; }
-    const a = (await sql.unsafe('SELECT id, name, email, active, totp_enabled FROM saas.admins WHERE id=$1', [s.admin_id]))[0];
+    const a = (await sql.unsafe(`SELECT a.id, a.name, a.email, a.active, a.totp_enabled, a.role_id, r.name role_name, r.permissions
+      FROM saas.admins a LEFT JOIN saas.admin_roles r ON r.id=a.role_id WHERE a.id=$1`, [s.admin_id]))[0];
     if (!a || !a.active) return null;
+    // administrador (sem cargo) tem acesso total; funcionário só às áreas marcadas no cargo
+    a.full = !a.role_id;
+    a.permissions = a.full ? PERMS.map(([k]) => k) : JSON.parse(a.permissions || '[]').filter((k) => PERM_KEYS.has(k));
     await sql.unsafe('UPDATE saas.admin_sessions SET expires_at=$2 WHERE token_hash=$1', [s.token_hash, Date.now() + SESSION_HOURS * 3600e3]);
     setCookie(ctx.res, token, SESSION_HOURS * 3600);
     return a;
@@ -51,12 +94,16 @@ module.exports = function registerAdmin(deps) {
   // Registra rota protegida: exige administrador logado
   // sem a verificação em duas etapas ativa, o administrador só acessa o necessário para ativá-la
   const NO_2FA_OK = new Set(['GET /api/admin/me', 'GET /api/admin/2fa', 'POST /api/admin/2fa/setup', 'POST /api/admin/2fa/enable', 'POST /api/admin/logout']);
-  const adminRoute = (method, path, fn) => route(method, path, async (ctx) => {
-    ctx.admin = await currentAdmin(ctx);
-    if (!ctx.admin) throw new HttpError(401, 'Sessão de administrador expirada. Entre novamente.');
-    if (!ctx.admin.totp_enabled && !NO_2FA_OK.has(`${method} ${path}`)) throw new HttpError(403, 'Ative a verificação em duas etapas para usar o painel administrativo.');
-    return fn(ctx);
-  }, { public: true, always: true });
+  const adminRoute = (method, path, fn) => {
+    const need = permFor(method, path);
+    return route(method, path, async (ctx) => {
+      ctx.admin = await currentAdmin(ctx);
+      if (!ctx.admin) throw new HttpError(401, 'Sessão de administrador expirada. Entre novamente.');
+      if (!ctx.admin.totp_enabled && !NO_2FA_OK.has(`${method} ${path}`)) throw new HttpError(403, 'Ative a verificação em duas etapas para usar o painel administrativo.');
+      if (need && !ctx.admin.full && !need.some((k) => ctx.admin.permissions.includes(k))) throw new HttpError(403, 'O seu cargo não tem acesso a esta área. Fale com um administrador.');
+      return fn(ctx);
+    }, { public: true, always: true });
+  };
 
   // ---------- Primeiro acesso, login e logout ----------
   route('GET', '/api/admin/status', async (ctx) => {
@@ -679,27 +726,56 @@ module.exports = function registerAdmin(deps) {
     return rows.map((r) => ({ ...r, unsubscribe_url: unsubscribeUrl(r.email) }));
   });
 
-  // ---------- Administradores da plataforma ----------
-  adminRoute('GET', '/api/admin/admins', async () => sql.unsafe('SELECT id, name, email, active, created_at, last_login, totp_enabled FROM saas.admins ORDER BY name'));
+  // ---------- Equipe da plataforma: administradores (acesso total) e funcionários (com cargo) ----------
+  async function roleOrNull(v) {
+    if (v === null || v === undefined || v === '' || v === 'admin') return null;
+    const r = (await sql.unsafe('SELECT id, name FROM saas.admin_roles WHERE id=$1', [Number(v)]))[0];
+    if (!r) throw new HttpError(400, 'Cargo não encontrado');
+    return r;
+  }
+  // sempre precisa sobrar ao menos um administrador de acesso total ativo
+  async function otherFullAdmins(id) {
+    return (await sql.unsafe('SELECT COUNT(*) n FROM saas.admins WHERE active AND role_id IS NULL AND id<>$1', [id]))[0].n;
+  }
+  adminRoute('GET', '/api/admin/admins', async () => sql.unsafe(`SELECT a.id, a.name, a.email, a.active, a.created_at, a.last_login, a.totp_enabled, a.role_id, r.name role_name
+    FROM saas.admins a LEFT JOIN saas.admin_roles r ON r.id=a.role_id ORDER BY a.role_id IS NOT NULL, a.name`));
   adminRoute('POST', '/api/admin/admins', async (ctx) => {
     const b = ctx.body; const name = String(b.name || '').trim().slice(0, 120); const email = String(b.email || '').trim().toLowerCase();
     if (!name) throw new HttpError(400, 'Nome é obrigatório');
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'E-mail inválido');
     validatePassword(b.password);
     if (String(b.password).length < 12) throw new HttpError(400, 'Use uma senha com pelo menos 12 caracteres');
-    if ((await sql.unsafe('SELECT 1 FROM saas.admins WHERE email=$1', [email]))[0]) throw new HttpError(400, 'Já existe um administrador com este e-mail');
-    const [a] = await sql.unsafe('INSERT INTO saas.admins(name, email, password_hash) VALUES ($1,$2,$3) RETURNING id', [name, email, hashPassword(b.password)]);
-    await log(ctx, 'criou_admin', email);
+    if ((await sql.unsafe('SELECT 1 FROM saas.admins WHERE email=$1', [email]))[0]) throw new HttpError(400, 'Já existe alguém da equipe com este e-mail');
+    const role = await roleOrNull(b.role_id);
+    const [a] = await sql.unsafe('INSERT INTO saas.admins(name, email, password_hash, role_id) VALUES ($1,$2,$3,$4) RETURNING id', [name, email, hashPassword(b.password), role?.id ?? null]);
+    await log(ctx, role ? 'criou_funcionario' : 'criou_admin', email, role ? { cargo: role.name } : undefined);
     return { id: a.id };
   });
   adminRoute('PUT', '/api/admin/admins/:id', async (ctx) => {
     const id = Number(ctx.params.id); const b = ctx.body;
     const a = (await sql.unsafe('SELECT * FROM saas.admins WHERE id=$1', [id]))[0];
-    if (!a) throw new HttpError(404, 'Administrador não encontrado');
+    if (!a) throw new HttpError(404, 'Pessoa não encontrada');
+    const changes = {};
+    if (b.name !== undefined) {
+      const name = String(b.name || '').trim().slice(0, 120);
+      if (!name) throw new HttpError(400, 'Nome é obrigatório');
+      await sql.unsafe('UPDATE saas.admins SET name=$2 WHERE id=$1', [id, name]); changes.nome = name;
+    }
+    if (b.role_id !== undefined) {
+      const role = await roleOrNull(b.role_id);
+      if ((role?.id ?? null) !== (a.role_id ?? null)) {
+        if (id === ctx.admin.id) throw new HttpError(400, 'Você não pode mudar o seu próprio cargo');
+        if (!a.role_id && a.active && !(await otherFullAdmins(id))) throw new HttpError(400, 'É preciso manter pelo menos um administrador com acesso total');
+        await sql.unsafe('UPDATE saas.admins SET role_id=$2 WHERE id=$1', [id, role?.id ?? null]);
+        changes.cargo = role ? role.name : 'Administrador (acesso total)';
+      }
+    }
     if (b.active !== undefined) {
       if (id === ctx.admin.id && !b.active) throw new HttpError(400, 'Você não pode desativar o seu próprio acesso');
+      if (!b.active && !a.role_id && !(await otherFullAdmins(id))) throw new HttpError(400, 'É preciso manter pelo menos um administrador com acesso total');
       await sql.unsafe('UPDATE saas.admins SET active=$2 WHERE id=$1', [id, !!b.active]);
       if (!b.active) await sql.unsafe('DELETE FROM saas.admin_sessions WHERE admin_id=$1', [id]);
+      changes.ativo = !!b.active;
     }
     if (b.reset_2fa) {
       if (id === ctx.admin.id) throw new HttpError(400, 'Para desligar a sua própria verificação em duas etapas, use "Minha segurança".');
@@ -714,8 +790,62 @@ module.exports = function registerAdmin(deps) {
       await sql.unsafe('UPDATE saas.admins SET password_hash=$2 WHERE id=$1', [id, hashPassword(b.password)]);
       await sql.unsafe('DELETE FROM saas.admin_sessions WHERE admin_id=$1', [id]);
       if (id === ctx.admin.id) await createSession(ctx.res, id, ctx.ip);
+      changes.senha_redefinida = true;
     }
-    await log(ctx, 'alterou_admin', a.email, { ativo: b.active, senha_redefinida: !!b.password });
+    await log(ctx, 'alterou_admin', a.email, changes);
+    return { ok: true };
+  });
+  // qualquer pessoa da equipe troca a própria senha
+  adminRoute('PUT', '/api/admin/me/password', async (ctx) => {
+    const a = (await sql.unsafe('SELECT * FROM saas.admins WHERE id=$1', [ctx.admin.id]))[0];
+    validatePassword(ctx.body.password);
+    if (String(ctx.body.password).length < 12) throw new HttpError(400, 'Use uma senha com pelo menos 12 caracteres');
+    if (!checkPassword(String(ctx.body.current || ''), a.password_hash)) throw new HttpError(400, 'Senha atual incorreta');
+    await sql.unsafe('UPDATE saas.admins SET password_hash=$2 WHERE id=$1', [a.id, hashPassword(ctx.body.password)]);
+    await sql.unsafe('DELETE FROM saas.admin_sessions WHERE admin_id=$1', [a.id]);
+    await createSession(ctx.res, a.id, ctx.ip);
+    await log(ctx, 'alterou_admin', a.email, { senha_redefinida: true });
+    return { ok: true };
+  });
+
+  // ---------- Cargos ----------
+  const roleView = (r) => ({ id: r.id, name: r.name, permissions: cleanPerms(JSON.parse(r.permissions || '[]')), members: Number(r.members || 0), created_at: r.created_at });
+  adminRoute('GET', '/api/admin/roles', async () => ({
+    permissions: PERMS.map(([key, label, help]) => ({ key, label, help })),
+    roles: (await sql.unsafe('SELECT r.*, (SELECT COUNT(*) FROM saas.admins a WHERE a.role_id=r.id) members FROM saas.admin_roles r ORDER BY r.name')).map(roleView),
+  }));
+  function roleInput(b) {
+    const name = String(b.name || '').trim().slice(0, 80);
+    if (!name) throw new HttpError(400, 'Dê um nome ao cargo');
+    const permissions = cleanPerms(b.permissions);
+    if (!permissions.length) throw new HttpError(400, 'Marque pelo menos uma função para o cargo');
+    return { name, permissions };
+  }
+  adminRoute('POST', '/api/admin/roles', async (ctx) => {
+    const { name, permissions } = roleInput(ctx.body);
+    if ((await sql.unsafe('SELECT 1 FROM saas.admin_roles WHERE lower(name)=lower($1)', [name]))[0]) throw new HttpError(400, 'Já existe um cargo com este nome');
+    const [r] = await sql.unsafe('INSERT INTO saas.admin_roles(name, permissions) VALUES ($1,$2) RETURNING id', [name, JSON.stringify(permissions)]);
+    await log(ctx, 'criou_cargo', name, { funcoes: permissions });
+    return { id: r.id };
+  });
+  adminRoute('PUT', '/api/admin/roles/:id', async (ctx) => {
+    const id = Number(ctx.params.id);
+    const r = (await sql.unsafe('SELECT * FROM saas.admin_roles WHERE id=$1', [id]))[0];
+    if (!r) throw new HttpError(404, 'Cargo não encontrado');
+    const { name, permissions } = roleInput(ctx.body);
+    if ((await sql.unsafe('SELECT 1 FROM saas.admin_roles WHERE lower(name)=lower($1) AND id<>$2', [name, id]))[0]) throw new HttpError(400, 'Já existe um cargo com este nome');
+    await sql.unsafe('UPDATE saas.admin_roles SET name=$2, permissions=$3 WHERE id=$1', [id, name, JSON.stringify(permissions)]);
+    await log(ctx, 'alterou_cargo', name, { funcoes: permissions });
+    return { ok: true };
+  });
+  adminRoute('DELETE', '/api/admin/roles/:id', async (ctx) => {
+    const id = Number(ctx.params.id);
+    const r = (await sql.unsafe('SELECT * FROM saas.admin_roles WHERE id=$1', [id]))[0];
+    if (!r) throw new HttpError(404, 'Cargo não encontrado');
+    const n = (await sql.unsafe('SELECT COUNT(*) n FROM saas.admins WHERE role_id=$1', [id]))[0].n;
+    if (n) throw new HttpError(409, `Este cargo está com ${n} pessoa(s). Mude o cargo delas antes de excluir.`);
+    await sql.unsafe('DELETE FROM saas.admin_roles WHERE id=$1', [id]);
+    await log(ctx, 'excluiu_cargo', r.name);
     return { ok: true };
   });
   adminRoute('GET', '/api/admin/audit', async () => sql.unsafe('SELECT * FROM saas.admin_audit ORDER BY id DESC LIMIT 500'));
