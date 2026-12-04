@@ -25,6 +25,7 @@ const FIELDS = {
   SMTP_PASS: { group: 'E-mail (SMTP)', label: 'Senha ou senha de app', secret: true, maskAll: true, pattern: /^[^\r\n]{1,300}$/ },
   RESEND_API_KEY: { group: 'E-mail (Resend)', label: 'Chave de API do Resend (re_…) — usada só se o SMTP não estiver configurado', secret: true, pattern: /^re_[A-Za-z0-9_]+$/ },
   SUPPORT_EMAIL: { group: 'Geral', label: 'E-mail de suporte exibido aos clientes', pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
+  AFFILIATE_PERCENT: { group: 'Programa de afiliados', label: 'Comissão do afiliado sobre o 1º pagamento de cada clínica indicada, em % (vazio = programa desligado)', pattern: /^(100|\d{1,2}([.,]\d{1,2})?)$/ },
   TRIAL_DAYS: { group: 'Geral', label: 'Dias de teste grátis para novas clínicas', pattern: /^([1-9]|[1-8][0-9]|90)$/ },
   // aceita o ID ou o código completo copiado do Gerenciador de Eventos (só o ID é guardado; nenhum script é colado no site)
   META_PIXEL_ID: { group: 'Marketing (Pixel do Meta)', label: 'Pixel do Meta: cole o ID do pixel ou o código completo do Gerenciador de Eventos', pattern: /^\d{10,20}$/,

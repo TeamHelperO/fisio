@@ -11,6 +11,7 @@ const templates = require('./emailTemplates');
 const notify = require('./notify');
 const config = require('./config');
 const metacapi = require('./metacapi');
+const affiliates = require('./affiliates');
 
 const ON_VERCEL = !!process.env.VERCEL;
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : ON_VERCEL;
@@ -155,6 +156,7 @@ function clinicInfo(c) {
     providers: { stripe: stripe.enabled(), mercadopago: mp.enabled() }, mp_price: mp.enabled() ? mp.price() : null,
     has_mp_preapproval: !!c.mp_preapproval_id,
     last_payment_id: c.last_payment_id || null, last_payment_at: c.last_payment_at || null, capi: metacapi.enabled(),
+    affiliate_program: affiliates.programOn(),
   };
 }
 
@@ -257,6 +259,7 @@ route('POST', '/api/signup', async (ctx) => {
       await createSession(ctx.res, clinic.id, uid, ctx.ip);
     });
     await saveBrowserIds(ctx, clinic.id);
+    if (b.ref) await affiliates.attach(clinic.id, b.ref).catch((e) => console.error('Afiliados: indicação não registrada', e.message));
   } catch (e) {
     await dropClinic(clinic.id).catch(() => {});
     if (e.code === '23505') throw new HttpError(400, 'Já existe uma conta com este e-mail. Use "Entrar".');
@@ -1859,6 +1862,7 @@ async function subscriptionPaid(clinicId, paymentId, amount, provider) {
     ON CONFLICT (payment_id) DO NOTHING RETURNING payment_id`, [paymentId, clinicId, provider, value]);
   if (!fresh.length) return; // o mesmo pagamento já foi contado (webhook repetido)
   await currentSql().unsafe('UPDATE saas.clinics SET last_payment_id=$2, last_payment_at=now() WHERE id=$1', [clinicId, paymentId]);
+  try { await affiliates.onFirstPayment(clinicId, paymentId, value); } catch (e) { console.error('Afiliados: comissão não registrada', paymentId, e.message); }
   if (!metacapi.enabled()) { await currentSql().unsafe("UPDATE saas.subscription_payments SET capi_status='desligado' WHERE payment_id=$1", [paymentId]); return; }
   const c = await getClinic(clinicId);
   let phone = null;
@@ -1867,6 +1871,37 @@ async function subscriptionPaid(clinicId, paymentId, amount, provider) {
   if (!r.ok) console.error('Meta (API de Conversões): Purchase não enviado', paymentId, r.error);
   await currentSql().unsafe('UPDATE saas.subscription_payments SET capi_status=$2, capi_error=$3 WHERE payment_id=$1', [paymentId, r.ok ? 'enviado' : 'erro', r.ok ? null : r.error]);
 }
+
+// ====================== Indique e ganhe (afiliados) ======================
+// A clínica vê só os próprios números: datas de cadastro e se assinou, nunca o nome de quem indicou.
+async function affiliateView(clinicId) {
+  const aff = await affiliates.byClinic(clinicId);
+  const base = { program: affiliates.programOn(), rate: affiliates.effectiveRate(aff), price: mp.price() || null };
+  if (!aff) return { ...base, joined: false };
+  const st = (await affiliates.stats(clinicId))[clinicId];
+  const refs = await currentSql().unsafe(`SELECT c.created_at, m.amount, m.status, m.created_at commission_at, m.paid_at
+    FROM saas.clinics c LEFT JOIN saas.affiliate_commissions m ON m.referred_clinic_id=c.id
+    WHERE c.referred_by=$1 ORDER BY c.created_at DESC LIMIT 200`, [clinicId]);
+  return { ...base, joined: true, active: aff.active, code: aff.code, link: `${APP_URL}/?ref=${aff.code}`, pix_key: aff.pix_key || '', stats: st,
+    referrals: refs.map((r) => ({ created_at: r.created_at, status: r.status || null, amount: r.amount === null ? null : Number(r.amount), commission_at: r.commission_at, paid_at: r.paid_at })) };
+}
+route('GET', '/api/affiliate', async (ctx) => { requireRole(ctx.user, ['admin']); return affiliateView(ctx.clinic.id); }, { always: true });
+route('POST', '/api/affiliate/join', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  if (!affiliates.programOn()) throw new HttpError(400, 'O programa de indicação não está disponível no momento');
+  const had = await affiliates.byClinic(ctx.clinic.id);
+  await affiliates.join(ctx.clinic.id);
+  if (!had) await audit(ctx, 'entrou_afiliados', 'clinic', ctx.clinic.id);
+  return affiliateView(ctx.clinic.id);
+}, { always: true });
+route('PUT', '/api/affiliate', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  if (!(await affiliates.byClinic(ctx.clinic.id))) throw new HttpError(400, 'Gere seu link de convite primeiro');
+  const pix = String(ctx.body.pix_key ?? '').trim().slice(0, 140);
+  await currentSql().unsafe('UPDATE saas.affiliates SET pix_key=$2 WHERE clinic_id=$1', [ctx.clinic.id, pix || null]);
+  await audit(ctx, 'alterou_chave_pix_afiliado', 'clinic', ctx.clinic.id);
+  return affiliateView(ctx.clinic.id);
+}, { always: true });
 
 // Webhook do Stripe: mantém a situação da assinatura da clínica sincronizada
 async function syncSubscription(sub) {

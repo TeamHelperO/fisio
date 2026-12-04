@@ -143,7 +143,7 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
 function buildShell() {
   const nav = h('nav', { class: 'nav' }, NAV.map(([p, l, ic]) => h('a', { href: `#/${p}`, 'data-path': p, onclick: () => app.classList.remove('menu-open') }, icon(ic), h('span', { class: 'grow' }, l))));
   const content = h('main', { class: 'content', tabindex: '-1' });
@@ -163,7 +163,7 @@ function buildShell() {
   shell = { nav, content };
 }
 
-const PAGES = { dashboard, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, admins, auditoria };
+const PAGES = { dashboard, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria };
 let seq = 0;
 async function router() {
   if (!me) return;
@@ -277,6 +277,70 @@ async function clinicas(view) {
   view.append(head('Clínicas', `${list.length} clínica(s) cadastrada(s). Contagens agregadas apenas — sem acesso a dados de pacientes.`),
     card('Lista de clínicas', wrap, h('div', { class: 'row' }, search, status)));
   render();
+}
+
+// ---------------- Afiliados (Indique e ganhe) ----------------
+async function afiliados(view) {
+  const d = await get(A('/affiliates'));
+  const pct = (n) => `${String(Number(n || 0).toFixed(2)).replace(/\.?0+$/, '').replace('.', ',')}%`;
+  const rateIn = h('input', { class: 'input', type: 'text', inputmode: 'decimal', value: d.rate ? String(d.rate).replace('.', ',') : '', placeholder: 'Ex.: 30', style: { width: '110px' } });
+  const saveRate = h('button', { class: 'btn primary' }, 'Salvar taxa');
+  saveRate.onclick = async () => {
+    saveRate.disabled = true;
+    try { const r = await put(A('/affiliate-rate'), { rate: rateIn.value }); toast(r.rate ? `Taxa padrão: ${pct(r.rate)}` : 'Programa de afiliados desligado'); refresh(); } catch (e) { toast(e.message, 'error'); saveRate.disabled = false; }
+  };
+  const tot = d.commissions.reduce((a, m) => { if (m.status === 'pendente') a.p += m.amount; if (m.status === 'paga') a.g += m.amount; return a; }, { p: 0, g: 0 });
+  const ex = d.price && d.rate ? `Com a assinatura a ${money2(d.price)}, cada indicação que assinar rende ${money2((d.price * d.rate) / 100)} ao afiliado.` : '';
+
+  const editAff = (a) => {
+    const own = h('input', { class: 'input', type: 'text', inputmode: 'decimal', value: a.rate === null ? '' : String(a.rate).replace('.', ','), placeholder: `Padrão (${pct(d.rate)})`, style: { width: '160px' } });
+    const active = h('input', { type: 'checkbox', checked: a.active });
+    const m = modal({ title: a.clinic_name, body: h('div', { class: 'stack' },
+      h('div', { class: 'notice info' }, icon('shield'), h('div', null, 'Responsável: ', h('b', null, a.owner_email), h('br'), 'Link: ', h('code', null, a.link), h('br'), 'Chave Pix: ', a.pix_key ? h('b', null, a.pix_key) : 'não informada')),
+      h('label', { class: 'field' }, h('span', null, 'Taxa própria deste afiliado (%)'), own, h('small', { class: 'help' }, 'Deixe vazio para usar a taxa padrão do programa. Vale para as próximas comissões.')),
+      h('label', { class: 'terms-check' }, active, h('span', null, 'Link ativo (desmarque para pausar: novos cadastros e pagamentos deixam de gerar comissão)'))),
+    actions: [h('button', { class: 'btn primary', onclick: async () => {
+      try { await put(A(`/affiliates/${a.clinic_id}`), { rate: own.value, active: active.checked }); toast('Afiliado atualizado'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
+    } }, 'Salvar')] });
+  };
+  const ST = { pendente: ['amber', 'A pagar'], paga: ['green', 'Paga'], cancelada: ['gray', 'Cancelada'] };
+  const setStatus = async (c, status) => {
+    if (status === 'cancelada' && !(await confirmDialog(`Cancelar a comissão de ${money2(c.amount)} de "${c.affiliate_name}"?`, { danger: true, okLabel: 'Cancelar comissão' }))) return;
+    if (status === 'paga' && !(await confirmDialog(`Confirmar que você pagou ${money2(c.amount)} para "${c.affiliate_name}"${c.pix_key ? ` (Pix: ${c.pix_key})` : ''}?`, { okLabel: 'Marcar como paga' }))) return;
+    try { await put(A(`/commissions/${c.id}`), { status }); toast('Comissão atualizada'); refresh(); } catch (e) { toast(e.message, 'error'); }
+  };
+  const only = h('select', { class: 'input', style: { width: 'auto' } }, [['', 'Todas'], ['pendente', 'A pagar'], ['paga', 'Pagas'], ['cancelada', 'Canceladas']].map(([v, l]) => h('option', { value: v }, l)));
+  const commWrap = h('div');
+  const renderComm = () => {
+    const rows = d.commissions.filter((c) => !only.value || c.status === only.value);
+    commWrap.replaceChildren(rows.length ? table(['Data', 'Afiliado', 'Clínica indicada', '1º pagamento', 'Taxa', 'Comissão', 'Situação', ''], rows.map((c) => h('tr', null,
+      h('td', { class: 'nowrap' }, fmtDay(c.created_at)), h('td', null, c.affiliate_name || '—', c.pix_key ? h('div', null, h('small', { class: 'muted' }, `Pix: ${c.pix_key}`)) : null),
+      h('td', null, c.referred_name || '—'), h('td', { class: 'right nowrap' }, money2(c.payment_value)), h('td', { class: 'right' }, pct(c.rate)),
+      h('td', { class: 'right nowrap' }, h('b', null, money2(c.amount))), h('td', null, pill(...(ST[c.status] || ['gray', c.status])), c.paid_at ? h('div', null, h('small', null, fmtDay(c.paid_at))) : null),
+      h('td', { class: 'actions nowrap' }, c.status === 'pendente' ? [h('button', { class: 'btn sm primary', onclick: () => setStatus(c, 'paga') }, 'Marcar paga'), ' ', h('button', { class: 'btn sm ghost', onclick: () => setStatus(c, 'cancelada') }, 'Cancelar')]
+        : h('button', { class: 'btn sm ghost', onclick: () => setStatus(c, 'pendente') }, 'Voltar para a pagar'))))) : empty('Nenhuma comissão ainda.'));
+  };
+  only.onchange = renderComm;
+
+  view.append(head('Afiliados', 'Clínicas que indicam a Fision pelo link de convite (Configurações → Indique e ganhe) e as comissões do 1º pagamento de cada indicação.'),
+    h('div', { class: 'kpis' },
+      kpi('Taxa padrão', d.rate ? pct(d.rate) : 'Desligado', 'send', d.rate ? 'sobre o 1º pagamento' : 'defina uma taxa para ligar o programa', d.rate ? 'good' : 'warn'),
+      kpi('Afiliados', d.affiliates.length, 'users', `${d.affiliates.reduce((a, x) => a + x.signups, 0)} cadastro(s) por indicação`),
+      kpi('A pagar', money2(tot.p), 'wallet', 'comissões pendentes', tot.p ? 'warn' : ''),
+      kpi('Já pago', money2(tot.g), 'receipt', 'total pago aos afiliados', 'good')),
+    card('Taxa do programa', h('div', { class: 'card-body stack' },
+      h('p', null, 'Porcentagem que o afiliado ganha sobre o ', h('b', null, 'primeiro pagamento'), ' de cada clínica que criar a conta pelo link dele e assinar. Renovações não geram nova comissão. Deixe vazio para desligar o programa (a aba some das clínicas).'),
+      h('div', { class: 'row' }, rateIn, h('span', null, '%'), saveRate), ex ? h('small', { class: 'help' }, ex) : null)),
+    h('div', { style: { height: '16px' } }),
+    card('Afiliados', d.affiliates.length ? table(['Clínica', 'Código', 'Taxa', 'Cadastros', 'Assinaram', 'A pagar', 'Pago', 'Situação', ''], d.affiliates.map((a) => h('tr', null,
+      h('td', null, h('b', null, a.clinic_name), h('div', null, h('small', null, a.owner_email))), h('td', null, h('code', null, a.code)),
+      h('td', { class: 'right' }, pct(a.effective_rate), a.rate !== null ? h('div', null, h('small', null, 'própria')) : null),
+      h('td', { class: 'right' }, a.signups), h('td', { class: 'right' }, a.subscribed), h('td', { class: 'right nowrap' }, money2(a.pending)), h('td', { class: 'right nowrap' }, money2(a.paid)),
+      h('td', null, a.active ? pill('green', 'Ativo') : pill('gray', 'Pausado')),
+      h('td', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => editAff(a) }, 'Gerenciar'))))) : empty('Nenhuma clínica gerou link de convite ainda.')),
+    h('div', { style: { height: '16px' } }),
+    card('Comissões', commWrap, only));
+  renderComm();
 }
 
 // ---------------- Financeiro ----------------
@@ -774,7 +838,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

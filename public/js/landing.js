@@ -1,6 +1,14 @@
 // Landing pages da Fision: "/" (acesso do dia a dia) e "/comece" (tráfego pago).
 // Também leva os links antigos do sistema (/#/...) e o app instalado para /app.
 (function () {
+  // convite de afiliado (/?ref=codigo): guarda o código por 90 dias para o cadastro ligar a nova conta a quem indicou
+  try {
+    var ref = location.search.match(/[?&]ref=([a-z0-9]{6,12})(?:&|$)/i);
+    if (ref) {
+      localStorage.setItem('fision_ref', JSON.stringify({ code: ref[1].toLowerCase(), at: Date.now() }));
+      if (history.replaceState) history.replaceState(null, '', location.pathname + location.search.replace(/([?&])ref=[^&]*&?/i, '$1').replace(/[?&]$/, '') + location.hash);
+    }
+  } catch (e) { /* navegação privada */ }
   // links antigos dos e-mails (ex.: /#/redefinir-senha?t=...) e o app instalado (que abria em "/")
   var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   var toApp = function () { location.replace('/app' + (location.hash.indexOf('#/') === 0 ? location.hash : '')); };

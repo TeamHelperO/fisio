@@ -16,6 +16,7 @@ const notify = require('./notify');
 const totp = require('./totp');
 const { sealPlatform, openPlatform } = require('./core');
 const { normPhone } = require('./metacapi');
+const affiliates = require('./affiliates');
 
 const SESSION_HOURS = 4;
 const APP_BASE = () => (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -351,6 +352,54 @@ module.exports = function registerAdmin(deps) {
     if (charging) throw new HttpError(409, 'Esta clínica tem assinatura ativa. Cancele a assinatura no Stripe ou no Mercado Pago antes de excluir, para ela não continuar sendo cobrada.');
     await dropClinic(id);
     await log(ctx, 'excluiu_clinica', `#${id} ${c.name}`, { responsavel: c.owner_email });
+    return { ok: true };
+  });
+
+  // ---------- Programa de afiliados ----------
+  const num = (v) => (v === null || v === undefined ? null : Number(v));
+  adminRoute('GET', '/api/admin/affiliates', async () => {
+    const list = await sql.unsafe('SELECT a.*, c.name clinic_name, c.owner_email FROM saas.affiliates a JOIN saas.clinics c ON c.id=a.clinic_id ORDER BY a.created_at DESC');
+    const st = await affiliates.stats(list.map((a) => a.clinic_id));
+    const comm = await sql.unsafe(`SELECT m.*, c.name affiliate_name, a.pix_key FROM saas.affiliate_commissions m
+      LEFT JOIN saas.clinics c ON c.id=m.affiliate_clinic_id LEFT JOIN saas.affiliates a ON a.clinic_id=m.affiliate_clinic_id ORDER BY m.created_at DESC LIMIT 1000`);
+    return {
+      rate: affiliates.defaultRate(), price: mp.price() || null,
+      affiliates: list.map((a) => ({ clinic_id: a.clinic_id, clinic_name: a.clinic_name, owner_email: a.owner_email, code: a.code, link: `${APP_BASE()}/?ref=${a.code}`,
+        active: a.active, rate: num(a.rate), effective_rate: affiliates.effectiveRate(a), pix_key: a.pix_key || '', created_at: a.created_at, ...st[a.clinic_id] })),
+      commissions: comm.map((m) => ({ id: m.id, affiliate_clinic_id: m.affiliate_clinic_id, affiliate_name: m.affiliate_name, pix_key: m.pix_key || '', referred_name: m.referred_name,
+        payment_value: num(m.payment_value), rate: num(m.rate), amount: num(m.amount), status: m.status, created_at: m.created_at, paid_at: m.paid_at })),
+    };
+  });
+  adminRoute('PUT', '/api/admin/affiliate-rate', async (ctx) => {
+    const raw = String(ctx.body.rate ?? '').trim().replace(',', '.');
+    if (raw && !(Number(raw) >= 0 && Number(raw) <= 100)) throw new HttpError(400, 'Informe uma porcentagem de 0 a 100');
+    const v = raw && Number(raw) > 0 ? String(Math.round(Number(raw) * 100) / 100) : '';
+    try { await config.set('AFFILIATE_PERCENT', v, ctx.admin.email); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+    await log(ctx, 'alterou_taxa_afiliados', v ? `${v}%` : 'desligado');
+    return { rate: affiliates.defaultRate() };
+  });
+  adminRoute('PUT', '/api/admin/affiliates/:id', async (ctx) => {
+    const id = Number(ctx.params.id);
+    const a = Number.isInteger(id) ? (await sql.unsafe('SELECT * FROM saas.affiliates WHERE clinic_id=$1', [id]))[0] : null;
+    if (!a) throw new HttpError(404, 'Afiliado não encontrado');
+    const b = ctx.body; const changes = {};
+    if (b.active !== undefined) { await sql.unsafe('UPDATE saas.affiliates SET active=$2 WHERE clinic_id=$1', [id, !!b.active]); changes.ativo = !!b.active; }
+    if (b.rate !== undefined) {
+      const raw = String(b.rate ?? '').trim().replace(',', '.');
+      if (raw && !(Number(raw) >= 0 && Number(raw) <= 100)) throw new HttpError(400, 'Informe uma porcentagem de 0 a 100');
+      const v = raw === '' ? null : Math.round(Number(raw) * 100) / 100;
+      await sql.unsafe('UPDATE saas.affiliates SET rate=$2 WHERE clinic_id=$1', [id, v]); changes.taxa_propria = v === null ? 'padrão' : `${v}%`;
+    }
+    await log(ctx, 'alterou_afiliado', `#${id}`, changes);
+    return { ok: true };
+  });
+  adminRoute('PUT', '/api/admin/commissions/:id', async (ctx) => {
+    const id = Number(ctx.params.id);
+    const st = String(ctx.body.status || '');
+    if (!['pendente', 'paga', 'cancelada'].includes(st)) throw new HttpError(400, 'Situação inválida');
+    const r = await sql.unsafe(`UPDATE saas.affiliate_commissions SET status=$2, paid_at=CASE WHEN $2='paga' THEN now() ELSE NULL END WHERE id=$1 RETURNING id, amount`, [Number.isInteger(id) ? id : 0, st]);
+    if (!r[0]) throw new HttpError(404, 'Comissão não encontrada');
+    await log(ctx, 'alterou_comissao', `#${id}`, { situacao: st, valor: Number(r[0].amount) });
     return { ok: true };
   });
 

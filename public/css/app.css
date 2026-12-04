@@ -172,6 +172,10 @@ select.input option { background: #fff; color: var(--text); }
 textarea.input { resize: vertical; min-height: 64px; }
 .input[readonly] { background: var(--surface-2); }
 .input:disabled { opacity: .6; }
+/* Indique e ganhe */
+.aff-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.aff-link .input { flex: 1; min-width: 220px; }
+.aff-link { flex-wrap: wrap; }
 /* Telefone com país (seletor +55 e máscara do país) */
 .phone-field { position: relative; display: flex; gap: 6px; }
 .phone-cc { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }

@@ -123,6 +123,14 @@ function demoLogin(enter) {
     h('small', null, 'Todos os dados são fictícios e ficam salvos só neste navegador. Senha dos três perfis: demo1234.'));
 }
 
+// convite de afiliado: /app?ref=codigo (as landing pages guardam o mesmo código ao abrir /?ref=codigo)
+try {
+  const m = location.search.match(/[?&]ref=([a-z0-9]{6,12})(?:&|$)/i);
+  if (m) localStorage.setItem('fision_ref', JSON.stringify({ code: m[1].toLowerCase(), at: Date.now() }));
+} catch { /* navegação privada */ }
+const inviteCode = () => {
+  try { const r = JSON.parse(localStorage.getItem('fision_ref') || 'null'); return r && Date.now() - r.at < 90 * 864e5 ? r.code : undefined; } catch { return undefined; }
+};
 let TRIAL_DAYS = 7; // atualizado com o valor configurado no /admin
 fetch('/api/public/plan').then((r) => r.json()).then((p) => { if (p.trial_days) TRIAL_DAYS = p.trial_days; }).catch(() => {});
 function signupScreen() {
@@ -145,7 +153,7 @@ function signupScreen() {
     if (!f.terms.checked) return toast('Para continuar, aceite os Termos de Uso e a Política de Privacidade', 'error');
     btn.disabled = true;
     try {
-      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked });
+      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, ref: inviteCode() });
       // Pixel do Meta: conta criada e teste grátis iniciado (sem dados pessoais)
       window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: 'BRL', value: 'plano' });
       window.fisionPixel?.track('StartTrial', { currency: 'BRL', value: 'plano', predicted_ltv: 'plano' });

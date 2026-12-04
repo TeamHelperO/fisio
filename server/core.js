@@ -401,6 +401,31 @@ CREATE TABLE IF NOT EXISTS saas.subscription_payments (
   paid_at timestamptz NOT NULL DEFAULT now(),
   capi_status text, capi_error text
 );
+-- Programa de afiliados ("Indique e ganhe"): link de convite por clínica e comissão no 1º pagamento da clínica indicada
+CREATE TABLE IF NOT EXISTS saas.affiliates (
+  clinic_id integer PRIMARY KEY REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  code text NOT NULL UNIQUE,
+  active boolean NOT NULL DEFAULT true,
+  rate numeric(5,2),
+  pix_key text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS referred_by integer REFERENCES saas.clinics(id) ON DELETE SET NULL;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS referral_code text;
+CREATE INDEX IF NOT EXISTS clinics_referred_by ON saas.clinics(referred_by) WHERE referred_by IS NOT NULL;
+CREATE TABLE IF NOT EXISTS saas.affiliate_commissions (
+  id serial PRIMARY KEY,
+  referred_clinic_id integer UNIQUE REFERENCES saas.clinics(id) ON DELETE SET NULL,
+  referred_name text,
+  affiliate_clinic_id integer NOT NULL REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  payment_id text NOT NULL,
+  payment_value numeric(10,2) NOT NULL,
+  rate numeric(5,2) NOT NULL,
+  amount numeric(10,2) NOT NULL,
+  status text NOT NULL DEFAULT 'pendente',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  paid_at timestamptz
+);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.
