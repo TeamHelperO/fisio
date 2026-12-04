@@ -1,5 +1,6 @@
 import { h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo } from './ui.js';
 import { get, post } from './api.js';
+import { phoneField } from './phone.js';
 import { state, isClinical, go, getRoute, DEMO } from './state.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientFormPage, patientPage } from './pages/patients.js';
@@ -129,7 +130,7 @@ function signupScreen() {
     clinic_name: h('input', { class: 'input', required: true, placeholder: 'Ex.: Clínica Movimento ou seu nome' }),
     name: h('input', { class: 'input', required: true, autocomplete: 'name' }), crefito: h('input', { class: 'input', placeholder: 'Ex.: 123456-F' }),
     email: h('input', { class: 'input', type: 'email', autocomplete: 'username', required: true }),
-    phone: h('input', { class: 'input', type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: true, placeholder: '(11) 98765-4321', maxlength: 20 }),
+    phone: phoneField({ required: true }),
     password: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true }),
     password2: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true }),
     terms: h('input', { type: 'checkbox' }),
@@ -139,13 +140,12 @@ function signupScreen() {
   window.fisionPixel?.track('SignupView', { content_name: 'cadastro' }); // jornada do lead: abriu o cadastro
   const form = h('form', { class: 'auth-box stack', onsubmit: async (e) => {
     e.preventDefault();
-    const digits = f.phone.value.replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, '');
-    if (digits.length < 10 || digits.length > 11) { f.phone.focus(); return toast('Informe o telefone com DDD (ex.: (11) 98765-4321)', 'error'); }
+    if (!f.phone.valid()) { f.phone.focus(); return toast(f.phone.country().iso === 'BR' ? 'Informe o telefone com DDD (ex.: (11) 98765-4321)' : `Confira o telefone: o número de ${f.phone.country().name} está incompleto`, 'error'); }
     if (f.password.value !== f.password2.value) return toast('As senhas não conferem', 'error');
     if (!f.terms.checked) return toast('Para continuar, aceite os Termos de Uso e a Política de Privacidade', 'error');
     btn.disabled = true;
     try {
-      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value, email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked });
+      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked });
       // Pixel do Meta: conta criada e teste grátis iniciado (sem dados pessoais)
       window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: 'BRL', value: 'plano' });
       window.fisionPixel?.track('StartTrial', { currency: 'BRL', value: 'plano', predicted_ltv: 'plano' });
@@ -157,7 +157,7 @@ function signupScreen() {
     h('label', { class: 'field' }, h('span', null, 'Seu nome completo'), f.name),
     h('label', { class: 'field' }, h('span', null, 'CREFITO'), f.crefito),
     h('label', { class: 'field' }, h('span', null, 'E-mail (será seu login)'), f.email),
-    h('label', { class: 'field' }, h('span', null, 'Telefone / WhatsApp com DDD'), f.phone),
+    h('label', { class: 'field' }, h('span', null, 'Telefone / WhatsApp'), f.phone.el),
     h('label', { class: 'field' }, h('span', null, 'Senha'), f.password, h('small', { class: 'help' }, 'Mínimo de 8 caracteres, com letras e números.')),
     h('label', { class: 'field' }, h('span', null, 'Confirmar senha'), f.password2),
     h('label', { class: 'terms-check' }, f.terms, h('span', null, 'Li e aceito os ', h('a', { href: '/termos.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: '/privacidade.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), '.')),

@@ -27,7 +27,7 @@ async function perfil(body) {
     { key: 'crefito', label: 'CREFITO' },
     { key: 'professional_cpf', label: 'CPF do profissional', mask: 'cpf', help: 'Exibido nos recibos (exigido para dedução no IR do paciente).' },
     { key: 'clinic_name', label: 'Nome da clínica / consultório (opcional)', span: true },
-    { key: 'phone', label: 'Telefone', mask: 'phone' },
+    { key: 'phone', label: 'Telefone', type: 'intlphone' },
     { key: 'email', label: 'E-mail', type: 'email' },
     { key: 'address', label: 'Endereço', span: true },
     { key: 'city', label: 'Cidade/UF (para local e data nos documentos)' },
@@ -35,6 +35,7 @@ async function perfil(body) {
   ], state.settings);
   body.append(h('div', { class: 'card' }, h('div', { class: 'card-body stack' }, form,
     h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn primary', onclick: async () => {
+      if (!form.validate()) return;
       try { await put('/settings', form.getValues()); await reloadSettings(); toast('Configurações salvas'); } catch (e) { toast(e.message, 'error'); }
     } }, icon('check', 16), 'Salvar')))));
 }

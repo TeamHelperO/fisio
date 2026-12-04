@@ -16,7 +16,13 @@ function normEmail(e) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : null;
 }
 function normPhone(p) {
-  let d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
+  const raw = String(p || '').trim();
+  if (raw.startsWith('+')) {
+    const all = raw.replace(/\D/g, '');
+    if (all.startsWith('55')) return all.length === 12 || all.length === 13 ? all : null; // Brasil: DDD + 8 ou 9 dígitos
+    return all.length >= 8 && all.length <= 15 ? all : null; // padrão internacional (E.164)
+  }
+  let d = raw.replace(/\D/g, '').replace(/^0+/, '');
   if (d.length === 10 || d.length === 11) d = `55${d}`; // DDD + número → com o código do Brasil
   return d.length >= 12 && d.length <= 13 ? d : null;
 }

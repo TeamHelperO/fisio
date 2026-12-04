@@ -15,6 +15,7 @@ const templates = require('./emailTemplates');
 const notify = require('./notify');
 const totp = require('./totp');
 const { sealPlatform, openPlatform } = require('./core');
+const { normPhone } = require('./metacapi');
 
 const SESSION_HOURS = 4;
 const APP_BASE = () => (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -326,8 +327,7 @@ module.exports = function registerAdmin(deps) {
       if (b.name !== undefined && !name) throw new HttpError(400, 'Informe o nome da clínica');
       const phone = b.phone === undefined ? null : String(b.phone || '').trim().slice(0, 30);
       if (b.phone !== undefined) {
-        const d = phone.replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, '');
-        if (d.length < 10 || d.length > 11) throw new HttpError(400, 'Informe o telefone com DDD (ex.: (11) 98765-4321)');
+        if (!normPhone(phone)) throw new HttpError(400, 'Informe o telefone com o código do país e o DDD (ex.: +55 (11) 98765-4321)');
       }
       if (name && name !== c.name) { await sql.unsafe('UPDATE saas.clinics SET name=$2 WHERE id=$1', [id, name]); changes.nome = { de: c.name, para: name }; }
       await withClinic(c, async () => {

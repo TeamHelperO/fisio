@@ -162,6 +162,8 @@ export function confirmDialog(message, { title = 'Confirmar', okLabel = 'Confirm
 
 // ---------- Formulários ----------
 // fields: [{ key, label, type, options, required, span, placeholder, mask, help }]
+import { phoneField } from './phone.js';
+
 export function buildForm(fields, values = {}, { cols = 2 } = {}) {
   const form = h('form', { class: `form-grid cols-${cols}`, novalidate: true, onsubmit: (e) => e.preventDefault() });
   const inputs = {};
@@ -184,6 +186,12 @@ export function buildForm(fields, values = {}, { cols = 2 } = {}) {
       inputs[f.key] = r;
       form.append(h('label', { class: `field ${f.span ? 'span-all' : ''}` }, h('span', null, f.label), h('div', { class: 'scale' }, h('small', null, '0 — sem dor'), r, out, h('small', null, '10 — dor máxima'))));
       continue;
+    } else if (f.type === 'intlphone') {
+      // telefone com país (+55 por padrão) e máscara do país
+      const pf = phoneField({ value: v, required: !!f.required });
+      pf.el._pf = pf; inputs[f.key] = pf.el;
+      form.append(h('div', { class: `field ${f.span ? 'span-all' : ''}` }, h('span', null, f.label, f.required ? h('b', { class: 'req' }, ' *') : null), pf.el, f.help ? h('small', { class: 'help' }, f.help) : null));
+      continue;
     } else if (f.type === 'checks') {
       const set = new Set(Array.isArray(v) ? v : []);
       const box = h('div', { class: 'checks' }, f.options.map((o) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: o, checked: set.has(o) }), h('span', null, o))));
@@ -205,7 +213,8 @@ export function buildForm(fields, values = {}, { cols = 2 } = {}) {
   form.getValues = () => {
     const out = {};
     for (const [k, el] of Object.entries(inputs)) {
-      if (el.dataset && el.dataset.checks) out[k] = [...el.querySelectorAll('input:checked')].map((i) => i.value);
+      if (el._pf) out[k] = el._pf.value();
+      else if (el.dataset && el.dataset.checks) out[k] = [...el.querySelectorAll('input:checked')].map((i) => i.value);
       else if (el.type === 'range') out[k] = el.dataset.touched ? Number(el.value) : '';
       else out[k] = el.value.trim();
     }
@@ -213,6 +222,11 @@ export function buildForm(fields, values = {}, { cols = 2 } = {}) {
   };
   form.validate = () => {
     for (const f of fields) {
+      const el = inputs[f.key];
+      if (el && el._pf) {
+        if ((f.required || el._pf.value()) && !el._pf.valid()) { el._pf.focus(); toast(`Confira: ${f.label} (número incompleto para o país escolhido)`, 'error'); return false; }
+        continue;
+      }
       if (f.required && inputs[f.key] && !String(inputs[f.key].value || '').trim()) {
         inputs[f.key].focus(); toast(`Preencha: ${f.label}`, 'error'); return false;
       }

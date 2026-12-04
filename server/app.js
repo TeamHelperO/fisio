@@ -233,7 +233,7 @@ route('POST', '/api/signup', async (ctx) => {
   const email = emailField(b.email);
   const crefito = str(b.crefito, 40);
   const phone = str(b.phone, 30);
-  if (!phone || !metacapi.normPhone(phone)) throw new HttpError(400, 'Informe o telefone com DDD (ex.: (11) 98765-4321)');
+  if (!phone || !metacapi.normPhone(phone)) throw new HttpError(400, 'Informe o telefone com o código do país e o DDD (ex.: +55 (11) 98765-4321)');
   validatePassword(b.password);
   if (!b.accept_terms) throw new HttpError(400, 'É preciso aceitar os Termos de Uso e a Política de Privacidade');
   await ensureCore();

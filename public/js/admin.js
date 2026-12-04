@@ -4,6 +4,7 @@ import { h, icon, toast, $, loading, modal, buildForm, empty, money, fmtDate, fm
 import { get, post, put, del } from './api.js';
 import { barChart } from './charts.js';
 import { qrSvg } from './qr.js';
+import { phoneField } from './phone.js';
 
 const root = $('#root');
 let me = null; let shell = null;
@@ -236,13 +237,16 @@ async function clinicas(view) {
     const days = h('input', { class: 'input', type: 'number', min: 1, max: 365, value: 7, style: { width: '90px' } });
     const access = h('select', { class: 'input' }, [['', 'Automático (pela assinatura/teste)'], ['full', 'Liberar acesso total'], ['readonly', 'Somente leitura'], ['blocked', 'Suspender acesso']].map(([v, l]) => h('option', { value: v, selected: (c.manual_access || '') === v }, l)));
     const nameIn = h('input', { class: 'input', value: c.name, maxlength: 160 });
-    const phoneIn = h('input', { class: 'input', type: 'tel', value: c.stats?.phone || '', placeholder: '(11) 98765-4321', maxlength: 20 });
+    const phoneIn = phoneField({ value: c.stats?.phone || '' });
     const m = modal({ title: c.name, body: h('div', { class: 'stack' },
       h('div', { class: 'field' }, h('span', null, 'Dados da clínica'), h('div', { class: 'grid g2' },
-        h('label', { class: 'field' }, h('span', null, 'Nome'), nameIn), h('label', { class: 'field' }, h('span', null, 'Telefone com DDD'), phoneIn)),
+        h('label', { class: 'field' }, h('span', null, 'Nome'), nameIn), h('label', { class: 'field' }, h('span', null, 'Telefone'), phoneIn.el)),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => {
           const body = { name: nameIn.value };
-          if (phoneIn.value.trim() || c.stats?.phone) body.phone = phoneIn.value;
+          if (phoneIn.value() || c.stats?.phone) {
+            if (!phoneIn.valid()) { phoneIn.focus(); return toast('Confira o telefone: número incompleto para o país escolhido', 'error'); }
+            body.phone = phoneIn.value();
+          }
           try { await put(A(`/clinics/${c.id}`), body); toast('Dados da clínica salvos'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
         } }, 'Salvar dados'))),
       h('div', { class: 'notice info' }, icon('shield'), h('div', null, 'Responsável: ', h('b', null, c.owner_email), ` · Pagamento: ${c.billing_provider === 'mercadopago' ? `Mercado Pago (${c.mp_preapproval_id})` : c.stripe_customer_id ? `Stripe (${c.stripe_customer_id})` : 'nenhum'} · Assinatura: ${c.subscription_status || 'nenhuma'}`)),
