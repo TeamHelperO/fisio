@@ -1903,6 +1903,9 @@ route('PUT', '/api/affiliate', async (ctx) => {
   return affiliateView(ctx.clinic.id);
 }, { always: true });
 
+// Chat de suporte (bolinha "Suporte" no canto da tela)
+require('./support').registerClinic({ route });
+
 // Webhook do Stripe: mantém a situação da assinatura da clínica sincronizada
 async function syncSubscription(sub) {
   const clinicId = Number(sub.metadata?.clinic_id) || null;

@@ -355,6 +355,9 @@ module.exports = function registerAdmin(deps) {
     return { ok: true };
   });
 
+  // ---------- Chat de suporte ----------
+  require('./support').registerAdmin({ adminRoute, log });
+
   // ---------- Programa de afiliados ----------
   const num = (v) => (v === null || v === undefined ? null : Number(v));
   adminRoute('GET', '/api/admin/affiliates', async () => {

@@ -426,6 +426,33 @@ CREATE TABLE IF NOT EXISTS saas.affiliate_commissions (
   created_at timestamptz NOT NULL DEFAULT now(),
   paid_at timestamptz
 );
+-- Chat de suporte (bolinha "Suporte" no sistema ↔ /admin → Suporte)
+CREATE TABLE IF NOT EXISTS saas.support_tickets (
+  id serial PRIMARY KEY,
+  clinic_id integer NOT NULL REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  user_id integer NOT NULL,
+  user_name text, user_email text,
+  subject text NOT NULL,
+  status text NOT NULL DEFAULT 'aberto',
+  unread_admin integer NOT NULL DEFAULT 0,
+  unread_user integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  last_message_at timestamptz NOT NULL DEFAULT now(),
+  closed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS support_tickets_user ON saas.support_tickets(clinic_id, user_id);
+CREATE INDEX IF NOT EXISTS support_tickets_status ON saas.support_tickets(status, last_message_at DESC);
+CREATE TABLE IF NOT EXISTS saas.support_messages (
+  id serial PRIMARY KEY,
+  ticket_id integer NOT NULL REFERENCES saas.support_tickets(id) ON DELETE CASCADE,
+  author text NOT NULL,
+  author_name text,
+  admin_id integer,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS support_messages_ticket ON saas.support_messages(ticket_id, id);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.

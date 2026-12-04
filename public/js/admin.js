@@ -143,7 +143,7 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Administradores', 'shield'], ['auditoria', 'Registro de ações', 'history']];
 function buildShell() {
   const nav = h('nav', { class: 'nav' }, NAV.map(([p, l, ic]) => h('a', { href: `#/${p}`, 'data-path': p, onclick: () => app.classList.remove('menu-open') }, icon(ic), h('span', { class: 'grow' }, l))));
   const content = h('main', { class: 'content', tabindex: '-1' });
@@ -161,9 +161,17 @@ function buildShell() {
       content));
   root.replaceChildren(app);
   shell = { nav, content };
+  const supLink = nav.querySelector('a[data-path="suporte"]');
+  const supBadge = h('span', { class: 'nav-badge', hidden: true }); supLink.append(supBadge);
+  const pollSup = async () => {
+    if (!me || !me.totp_enabled || document.hidden) return;
+    try { const n = (await get(A('/support/unread'))).unread; supBadge.hidden = !n; supBadge.textContent = n > 99 ? '99+' : String(n); } catch { /* sessão expirada */ }
+  };
+  pollSup(); clearInterval(window.__supNav); window.__supNav = setInterval(pollSup, 30000);
+  window.__supNavRefresh = pollSup;
 }
 
-const PAGES = { dashboard, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria };
+const PAGES = { dashboard, suporte, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria };
 let seq = 0;
 async function router() {
   if (!me) return;
@@ -277,6 +285,104 @@ async function clinicas(view) {
   view.append(head('Clínicas', `${list.length} clínica(s) cadastrada(s). Contagens agregadas apenas — sem acesso a dados de pacientes.`),
     card('Lista de clínicas', wrap, h('div', { class: 'row' }, search, status)));
   render();
+}
+
+// ---------------- Suporte (chat com as clínicas) ----------------
+const SUP_ST = { aberto: ['amber', 'Aguardando suporte'], respondido: ['blue', 'Aguardando cliente'], resolvido: ['green', 'Resolvido'] };
+const supTime = (d) => { const t = new Date(d); return new Date().toDateString() === t.toDateString() ? t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+async function suporte(view) {
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  let filter = q.get('f') ?? 'ativos'; let selected = Number(q.get('id')) || null; let data = null; let lastId = 0;
+  const listBox = h('div', { class: 'sp-list' });
+  const convo = h('div', { class: 'sp-convo' });
+  const search = h('input', { class: 'input', placeholder: 'Buscar por clínica, pessoa ou assunto' });
+  const tabs = h('div', { class: 'sp-tabs' });
+  const counts = h('div', { class: 'kpis' });
+  view.append(head('Suporte', 'Conversas abertas pela bolinha "Suporte" dentro do sistema. Responda por aqui: a pessoa vê a resposta no chat.'), counts,
+    h('div', { class: 'sp-wrap card' }, h('div', { class: 'sp-side' }, h('div', { class: 'sp-side-top' }, tabs, search), listBox), convo));
+
+  const matches = (t) => {
+    if (filter === 'ativos' && t.status === 'resolvido') return false;
+    if (['aberto', 'respondido', 'resolvido'].includes(filter) && t.status !== filter) return false;
+    const s = search.value.trim().toLowerCase();
+    return !s || `${t.clinic_name} ${t.user_name} ${t.user_email} ${t.subject}`.toLowerCase().includes(s);
+  };
+  const renderList = () => {
+    const c = data.count;
+    counts.replaceChildren(
+      kpi('Aguardando suporte', c.aberto, 'alert', 'precisam de resposta', c.aberto ? 'warn' : ''),
+      kpi('Aguardando cliente', c.respondido, 'clock', 'já respondidas', 'blue'),
+      kpi('Resolvidas', c.resolvido, 'check', 'conversas encerradas', 'good'),
+      kpi('Mensagens não lidas', c.unread, 'send', 'de clientes', c.unread ? 'warn' : ''));
+    tabs.replaceChildren(...[['ativos', `Em andamento (${c.aberto + c.respondido})`], ['aberto', `Aguardando suporte (${c.aberto})`], ['respondido', 'Aguardando cliente'], ['resolvido', 'Resolvidas'], ['todos', 'Todas']]
+      .map(([k, l]) => h('button', { type: 'button', class: `sp-tab${filter === k ? ' on' : ''}`, onclick: () => { filter = k; renderList(); } }, l)));
+    const rows = data.tickets.filter(matches);
+    listBox.replaceChildren(rows.length ? h('ul', null, rows.map((t) => h('li', null, h('button', { type: 'button', class: `sp-item${t.id === selected ? ' on' : ''}${t.unread ? ' unread' : ''}`, onclick: () => open(t.id) },
+      h('div', { class: 'sp-item-top' }, h('b', null, t.clinic_name || 'Clínica excluída'), h('small', null, supTime(t.last_message_at))),
+      h('div', { class: 'sp-item-who' }, `${t.user_name || '—'} · ${t.subject}`),
+      h('div', { class: 'sp-item-sub' }, pill(...(SUP_ST[t.status] || ['gray', t.status])), t.unread ? h('span', { class: 'nav-badge' }, t.unread) : null),
+      t.preview ? h('p', null, t.preview.slice(0, 110)) : null)))) : empty('Nenhuma conversa aqui.'));
+  };
+  search.oninput = renderList;
+
+  let msgsEl = null; let ticket = null;
+  const addMsgs = (msgs) => {
+    const atEnd = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
+    for (const m of msgs) {
+      if (m.id <= lastId) continue; lastId = m.id;
+      msgsEl.append(h('div', { class: `sup-msg ${m.author === 'suporte' ? 'me' : 'them'}` },
+        h('small', { class: 'sup-who' }, m.author === 'suporte' ? `${m.author_name || 'Suporte'} (suporte)` : m.author_name || 'Cliente'),
+        h('div', { class: 'sup-bubble' }, m.body), h('small', { class: 'sup-time' }, supTime(m.created_at))));
+    }
+    if (msgs.length && (atEnd || msgs.some((m) => m.author === 'suporte'))) msgsEl.scrollTop = msgsEl.scrollHeight;
+  };
+  async function open(id) {
+    selected = id; lastId = 0; renderList();
+    history.replaceState(null, '', `#/suporte?f=${filter}&id=${id}`);
+    convo.replaceChildren(loading());
+    let r;
+    try { r = await get(A(`/support/${id}`)); } catch (e) { convo.replaceChildren(h('div', { class: 'notice' }, icon('alert'), e.message)); return; }
+    if (selected !== id) return;
+    ticket = r.ticket;
+    const t = data.tickets.find((x) => x.id === id); if (t) t.unread = 0;
+    window.__supNavRefresh?.();
+    const status = h('select', { class: 'input', style: { width: 'auto' } }, Object.entries(SUP_ST).map(([k, [, l]]) => h('option', { value: k, selected: k === ticket.status }, l)));
+    status.onchange = async () => { try { await put(A(`/support/${id}`), { status: status.value }); toast('Situação atualizada'); await reload(); } catch (e) { toast(e.message, 'error'); } };
+    msgsEl = h('div', { class: 'sup-msgs sp-msgs' });
+    const input = h('textarea', { class: 'input', rows: 3, maxlength: 4000, placeholder: 'Escreva a resposta… (Enter envia, Shift+Enter quebra a linha)' });
+    const send = async (resolve) => {
+      const body = input.value.trim(); if (!body) return input.focus();
+      try { const m = await post(A(`/support/${id}/messages`), { body, resolve }); input.value = ''; addMsgs([m]); toast(resolve ? 'Resposta enviada e conversa resolvida' : 'Resposta enviada'); await reload(); status.value = resolve ? 'resolvido' : 'respondido'; }
+      catch (e) { toast(e.message, 'error'); }
+    };
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(false); } };
+    convo.replaceChildren(...[
+      h('div', { class: 'sp-convo-head' },
+        h('div', null, h('h3', null, ticket.subject),
+          h('div', { class: 'sp-meta' }, h('span', null, icon('users', 14), h('b', null, ticket.user_name || '—'), ticket.user_email ? ` · ${ticket.user_email}` : ''),
+            h('span', null, icon('dashboard', 14), ticket.clinic_name || 'Clínica excluída', ticket.clinic_id ? ` (#${ticket.clinic_id})` : ''),
+            h('span', null, icon('clock', 14), `Aberta em ${fmtTs(ticket.created_at)}`))),
+        status),
+      r.others.length ? h('div', { class: 'sp-others' }, h('small', null, 'Outras conversas desta clínica: '),
+        r.others.map((o) => h('button', { type: 'button', class: 'sp-chip', onclick: () => open(o.id) }, `${o.subject} · ${fmtDay(o.created_at)}`))) : null,
+      msgsEl,
+      h('div', { class: 'sp-reply' }, input, h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+        h('button', { class: 'btn', type: 'button', onclick: () => send(true) }, icon('check', 15), 'Enviar e resolver'),
+        h('button', { class: 'btn primary', type: 'button', onclick: () => send(false) }, icon('send', 15), 'Enviar')))].filter(Boolean));
+    addMsgs(r.messages); msgsEl.scrollTop = msgsEl.scrollHeight; input.focus();
+  }
+  async function reload() { data = await get(A('/support')); renderList(); }
+  const tick = async () => {
+    if (!location.hash.startsWith('#/suporte')) { clearInterval(timer); return; }
+    if (document.hidden) return;
+    try {
+      await reload();
+      if (selected && msgsEl && msgsEl.isConnected) { const r = await get(A(`/support/${selected}?after=${lastId}`)); addMsgs(r.messages); window.__supNavRefresh?.(); }
+    } catch { /* tenta de novo no próximo ciclo */ }
+  };
+  await reload();
+  if (selected) open(selected); else convo.replaceChildren(h('div', { class: 'sp-placeholder' }, icon('send', 28), h('p', null, 'Escolha uma conversa à esquerda para ver as mensagens e responder.')));
+  clearInterval(window.__supTimer); const timer = setInterval(tick, 8000); window.__supTimer = timer;
 }
 
 // ---------------- Afiliados (Indique e ganhe) ----------------
@@ -838,7 +944,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', respondeu_suporte: 'Respondeu no suporte', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

@@ -1,6 +1,7 @@
 import { h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo } from './ui.js';
 import { get, post } from './api.js';
 import { phoneField } from './phone.js';
+import { mountSupport, unmountSupport } from './support.js';
 import { state, isClinical, go, getRoute, DEMO } from './state.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientFormPage, patientPage } from './pages/patients.js';
@@ -259,10 +260,11 @@ async function resetDemo() {
 }
 
 async function logout() {
+  unmountSupport();
   try { await post('/logout'); } catch { /* ignora */ }
   state.user = null; shell = null; if (DEMO) go(''); else location.hash = ''; loginScreen();
 }
-window.addEventListener('fisio:logout', () => { if (state.user) { state.user = null; shell = null; toast('Sessão expirada. Entre novamente.', 'error'); loginScreen(); } });
+window.addEventListener('fisio:logout', () => { unmountSupport(); if (state.user) { state.user = null; shell = null; toast('Sessão expirada. Entre novamente.', 'error'); loginScreen(); } });
 
 // ---------------- Roteador ----------------
 const ROUTES = [
@@ -345,6 +347,7 @@ async function boot() {
   try {
     await loadSession();
     shell = null; router();
+    if (!DEMO) mountSupport(); // bolinha do chat de suporte
   } catch (e) {
     if (e.status !== 401 && e.status !== 403) {
       const msg = navigator.onLine ? 'Não foi possível conectar ao servidor.' : 'Você está sem internet. A Fision precisa de conexão para acessar os dados da clínica.';
