@@ -32,12 +32,14 @@ async function call(method, path, body, { quiet = false, timeoutMs = 15000 } = {
     console.error('Evolution', method, path, e.message, code, e.cause?.message || '');
     throw new HttpError(502, `Não foi possível falar com o servidor do WhatsApp: ${netReason(code)}`);
   }
-  const data = await res.json().catch(() => ({}));
+  const raw = await res.text().catch(() => '');
+  let data = {}; try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
   if (!res.ok) {
     if (!quiet) console.error('Evolution', method, path, res.status, JSON.stringify(data.response?.message || data.message || data.error || '').slice(0, 300));
     const err = new HttpError(502, 'O servidor do WhatsApp recusou o pedido. Tente novamente em instantes.');
     err.upstream = res.status;
-    err.detail = JSON.stringify(data.response?.message || data.message || data.error || '').slice(0, 300);
+    const msg = data.response?.message || data.message || data.error;
+    err.detail = (msg && JSON.stringify(msg) !== '""' ? JSON.stringify(msg) : raw.replace(/\s+/g, ' ').trim()).slice(0, 300);
     throw err;
   }
   return data;
@@ -49,16 +51,27 @@ const webhookBody = (url) => ({ enabled: true, url, byEvents: false, base64: fal
 module.exports = {
   enabled,
   // cria a instância já com o webhook; se o nome já existir, só reconfigura o webhook
+  // Versões da Evolution aceitam formatos diferentes: tenta do mais completo ao mais simples
+  // (o aviso/webhook é configurado de novo logo depois, em uma chamada separada).
   async createInstance(name, webhookUrl) {
-    try {
-      await call('POST', '/instance/create', { instanceName: name, qrcode: true, integration: 'WHATSAPP-BAILEYS', webhook: webhookBody(webhookUrl) }, { quiet: true });
-    } catch (e) {
-      if (e.upstream !== 403 && e.upstream !== 409) { // 403/409: nome já em uso (instância criada antes)
-        console.error('Evolution POST /instance/create', name, e.upstream || '', e.detail || e.message);
-        throw e;
+    const bodies = [
+      { instanceName: name, qrcode: true, integration: 'WHATSAPP-BAILEYS', webhook: webhookBody(webhookUrl) },
+      { instanceName: name, qrcode: true, integration: 'WHATSAPP-BAILEYS' },
+      { instanceName: name, qrcode: true },
+    ];
+    let last = null;
+    for (const body of bodies) {
+      try { await call('POST', '/instance/create', body, { quiet: true }); last = null; break; } catch (e) {
+        if (e.upstream === 403 || e.upstream === 409) { last = null; break; } // nome já em uso (instância criada antes)
+        last = e;
+        console.error('Evolution POST /instance/create', name, Object.keys(body).join(','), e.upstream || '', e.detail || e.message);
+        if (e.upstream !== 400) break; // só o 400 (formato) vale tentar de novo
       }
     }
-    await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }).catch(() => {});
+    if (last) throw last;
+    // aviso (webhook): formato da v2 e, se recusado, o da v1
+    try { await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }, { quiet: true }); }
+    catch { await call('POST', `/webhook/set/${enc(name)}`, { url: webhookUrl, enabled: true, webhook_by_events: false, events: EVENTS }).catch(() => {}); }
   },
   // QR Code para escanear (data:image/png;base64,...) — enquanto a instância não estiver conectada
   async connect(name) {
