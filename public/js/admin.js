@@ -235,16 +235,39 @@ async function clinicas(view) {
   const manage = (c) => {
     const days = h('input', { class: 'input', type: 'number', min: 1, max: 365, value: 7, style: { width: '90px' } });
     const access = h('select', { class: 'input' }, [['', 'Automático (pela assinatura/teste)'], ['full', 'Liberar acesso total'], ['readonly', 'Somente leitura'], ['blocked', 'Suspender acesso']].map(([v, l]) => h('option', { value: v, selected: (c.manual_access || '') === v }, l)));
+    const nameIn = h('input', { class: 'input', value: c.name, maxlength: 160 });
+    const phoneIn = h('input', { class: 'input', type: 'tel', value: c.stats?.phone || '', placeholder: '(11) 98765-4321', maxlength: 20 });
     const m = modal({ title: c.name, body: h('div', { class: 'stack' },
+      h('div', { class: 'field' }, h('span', null, 'Dados da clínica'), h('div', { class: 'grid g2' },
+        h('label', { class: 'field' }, h('span', null, 'Nome'), nameIn), h('label', { class: 'field' }, h('span', null, 'Telefone com DDD'), phoneIn)),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => {
+          const body = { name: nameIn.value };
+          if (phoneIn.value.trim() || c.stats?.phone) body.phone = phoneIn.value;
+          try { await put(A(`/clinics/${c.id}`), body); toast('Dados da clínica salvos'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
+        } }, 'Salvar dados'))),
       h('div', { class: 'notice info' }, icon('shield'), h('div', null, 'Responsável: ', h('b', null, c.owner_email), ` · Pagamento: ${c.billing_provider === 'mercadopago' ? `Mercado Pago (${c.mp_preapproval_id})` : c.stripe_customer_id ? `Stripe (${c.stripe_customer_id})` : 'nenhum'} · Assinatura: ${c.subscription_status || 'nenhuma'}`)),
       h('div', { class: 'field' }, h('span', null, 'Estender o teste grátis'), h('div', { class: 'row' }, days, h('span', null, 'dias'), h('button', { class: 'btn', onclick: async () => {
         try { await put(A(`/clinics/${c.id}`), { extend_trial_days: Number(days.value) }); toast('Teste estendido'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
       } }, 'Estender'))),
       h('label', { class: 'field' }, h('span', null, 'Acesso'), access, h('small', { class: 'help' }, 'Suspender encerra as sessões abertas da clínica. "Automático" volta a seguir o teste grátis e a assinatura.'))),
-    actions: [h('button', { class: 'btn primary', onclick: async () => {
+    actions: [h('button', { class: 'btn danger', style: { marginRight: 'auto' }, onclick: () => removeClinic(c, m) }, icon('trash', 15), 'Excluir clínica'), h('button', { class: 'btn primary', onclick: async () => {
       if (access.value === 'blocked' && !(await confirmDialog(`Suspender o acesso de "${c.name}"? Todos os usuários da clínica serão desconectados.`, { danger: true, okLabel: 'Suspender' }))) return;
       try { await put(A(`/clinics/${c.id}`), { manual_access: access.value }); toast('Acesso atualizado'); m.close(); refresh(); } catch (e) { toast(e.message, 'error'); }
     } }, 'Salvar acesso')] });
+  };
+  const removeClinic = (c, parent) => {
+    const typed = h('input', { class: 'input', placeholder: c.name, autocomplete: 'off' });
+    const go = h('button', { class: 'btn danger', disabled: true }, 'Excluir definitivamente');
+    typed.oninput = () => { go.disabled = typed.value.trim() !== c.name; };
+    const m = modal({ title: 'Excluir clínica', body: h('div', { class: 'stack' },
+      h('div', { class: 'notice warn' }, icon('alert'), h('div', null, 'Isto apaga ', h('b', null, c.name), ' de forma definitiva: usuários, pacientes, prontuários, agenda, financeiro e arquivos. ', h('b', null, 'Não dá para desfazer.'), ' Se a clínica tem assinatura ativa, cancele antes no Stripe ou no Mercado Pago.')),
+      h('label', { class: 'field' }, h('span', null, 'Para confirmar, digite o nome da clínica'), typed)),
+    actions: [go] });
+    go.onclick = async () => {
+      go.disabled = true;
+      try { await del(A(`/clinics/${c.id}`), { confirm_name: typed.value.trim() }); toast('Clínica excluída'); m.close(); parent.close(); refresh(); } catch (e) { toast(e.message, 'error'); go.disabled = false; }
+    };
+    setTimeout(() => typed.focus(), 50);
   };
   search.oninput = render; status.onchange = render;
   view.append(head('Clínicas', `${list.length} clínica(s) cadastrada(s). Contagens agregadas apenas — sem acesso a dados de pacientes.`),
@@ -747,7 +770,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

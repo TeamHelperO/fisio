@@ -5,7 +5,7 @@
 // Princípio: o administrador da plataforma NÃO acessa dados clínicos nem cadastros de pacientes.
 // Das clínicas ele vê apenas dados de conta/assinatura e contagens agregadas (LGPD: a plataforma é operadora).
 const crypto = require('crypto');
-const { sql, withClinic, getClinic, ensureCore } = require('./core');
+const { sql, withClinic, getClinic, ensureCore, dropClinic } = require('./core');
 const { HttpError, route, parseCookies } = require('./http');
 const config = require('./config');
 const stripe = require('./stripe');
@@ -283,6 +283,7 @@ module.exports = function registerAdmin(deps) {
           patients: (await q.get('SELECT COUNT(*) n FROM patients')).n,
           appts_30d: (await q.get("SELECT COUNT(*) n FROM appointments WHERE start >= to_char(now() - interval '30 days', 'YYYY-MM-DD')")).n,
           last_login: (await q.get('SELECT MAX(last_login) v FROM users')).v,
+          phone: (await q.get("SELECT value FROM settings WHERE key='phone'"))?.value || null,
         };
       });
     } catch (e) { console.error('Estatísticas da clínica', c.id, e.message); return null; }
@@ -319,8 +320,38 @@ module.exports = function registerAdmin(deps) {
       if (v === 'blocked') await sql.unsafe('DELETE FROM saas.sessions WHERE clinic_id=$1', [id]);
       changes.acesso_manual = v ?? 'automático';
     }
+    // dados da conta: nome e telefone (o nome também aparece nos documentos e no portal da clínica)
+    if (b.name !== undefined || b.phone !== undefined) {
+      const name = b.name === undefined ? null : String(b.name || '').trim().slice(0, 160);
+      if (b.name !== undefined && !name) throw new HttpError(400, 'Informe o nome da clínica');
+      const phone = b.phone === undefined ? null : String(b.phone || '').trim().slice(0, 30);
+      if (b.phone !== undefined) {
+        const d = phone.replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, '');
+        if (d.length < 10 || d.length > 11) throw new HttpError(400, 'Informe o telefone com DDD (ex.: (11) 98765-4321)');
+      }
+      if (name && name !== c.name) { await sql.unsafe('UPDATE saas.clinics SET name=$2 WHERE id=$1', [id, name]); changes.nome = { de: c.name, para: name }; }
+      await withClinic(c, async () => {
+        const { q } = require('./core');
+        const set = (k, v) => q.run('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+        if (name) await set('clinic_name', name);
+        if (phone) await set('phone', phone);
+      });
+      if (phone) changes.telefone = 'alterado';
+    }
     await log(ctx, 'alterou_clinica', `#${id} ${c.name}`, changes);
     return view(await getClinic(id));
+  });
+  // Exclusão definitiva: apaga a clínica, os usuários e todos os dados dela (schema próprio). Não tem volta.
+  adminRoute('DELETE', '/api/admin/clinics/:id', async (ctx) => {
+    const id = Number(ctx.params.id);
+    const c = Number.isInteger(id) ? await getClinic(id) : null;
+    if (!c) throw new HttpError(404, 'Clínica não encontrada');
+    if (String(ctx.body?.confirm_name || '').trim() !== c.name) throw new HttpError(400, 'Digite o nome exato da clínica para confirmar a exclusão');
+    const charging = ['active', 'trialing', 'past_due'].includes(c.subscription_status) && !c.cancel_at_period_end;
+    if (charging) throw new HttpError(409, 'Esta clínica tem assinatura ativa. Cancele a assinatura no Stripe ou no Mercado Pago antes de excluir, para ela não continuar sendo cobrada.');
+    await dropClinic(id);
+    await log(ctx, 'excluiu_clinica', `#${id} ${c.name}`, { responsavel: c.owner_email });
+    return { ok: true };
   });
 
   // ---------- Dashboard ----------
