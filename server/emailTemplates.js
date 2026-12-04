@@ -147,7 +147,7 @@ const DEFAULTS = {
     when: 'Enviado uma vez, cerca de 1 hora depois do cadastro da clínica.',
     vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', dias: 'Dias de teste grátis restantes', data_fim: 'Data em que o teste termina' }, link: true,
     subject: 'Boas-vindas à Fision, {{nome}}!',
-    body: 'Olá, {{nome}}!\n\nQue bom ter a {{clinica}} na Fision. Você tem {{dias}} dias de teste grátis, até {{data_fim}}.\n\nPara começar com o pé direito:\n1. Cadastre seu primeiro paciente.\n2. Registre a anamnese e a avaliação.\n3. Monte um programa de exercícios e gere a folha para o paciente levar para casa.\n4. Organize a agenda da semana.\n\nQualquer dúvida, é só responder pelo nosso suporte.',
+    body: 'Olá, {{nome}}!\n\nQue bom ter a {{clinica}} na Fision. Você tem {{dias}} dias de teste grátis, até {{data_fim}}.\n\nPara começar com o pé direito:\n1. Cadastre seu primeiro paciente.\n2. Registre a anamnese e a avaliação.\n3. Monte um programa de exercícios e gere a folha para o paciente levar para casa.\n4. Organize a agenda da semana.\n\nNovidade: agora você fala com a gente direto pela Fision. Clique em "Suporte", no canto da tela, para tirar dúvidas ou pedir ajuda com a implantação: configuramos tudo junto com você.',
     button: 'Abrir a Fision',
   },
   trial_3_dias: {
@@ -190,6 +190,17 @@ const DEFAULTS = {
     body: 'Olá, {{nome}}!\n\nA cobrança da assinatura da {{clinica}} na Fision não foi aprovada. Vamos tentar de novo nos próximos dias, mas para não correr o risco de perder o acesso, confira ou troque a forma de pagamento.\n\nSe já resolveu, pode ignorar esta mensagem.',
     button: 'Atualizar forma de pagamento',
   },
+  jornada_primeiro_paciente: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Ativação: cadastrar o primeiro paciente","when":"1 dia depois do cadastro, se a clínica ainda não cadastrou nenhum paciente.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"{{nome}}, que tal cadastrar seu primeiro paciente?","body":"Olá, {{nome}}!\n\nVimos que a {{clinica}} ainda não tem pacientes na Fision. O cadastro leva menos de 1 minuto: nome, telefone e pronto. O resto você completa com calma.\n\nCom o paciente cadastrado, você já consegue registrar a anamnese, a avaliação e marcar os atendimentos.\n\nTem muitos pacientes para cadastrar? Fale com a gente pelo \"Suporte\": podemos fazer a implantação junto com você.","button":"Cadastrar meu primeiro paciente"},
+  jornada_agenda: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Ativação: montar a agenda","when":"2 dias depois do cadastro, se a clínica ainda não marcou nenhum atendimento.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Sua agenda organizada (e com lembrete no WhatsApp)","body":"Olá, {{nome}}!\n\nA agenda da {{clinica}} ainda está vazia. Que tal marcar os atendimentos da semana?\n\nCom a agenda na Fision você vê o dia de um jeito claro, registra faltas e pode mandar lembrete automático pelo WhatsApp, o que ajuda a reduzir as faltas.\n\nPrecisa de ajuda? Clique em \"Suporte\", no canto da tela da Fision, e fale com a gente. Tiramos dúvidas e, se você quiser, fazemos a implantação junto com você.","button":"Abrir a agenda"},
+  jornada_evolucao: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Ativação: primeira evolução ou avaliação","when":"3 dias depois do cadastro, se a clínica ainda não registrou anamnese, avaliação ou evolução.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Sua primeira evolução em menos de 2 minutos","body":"Olá, {{nome}}!\n\nO prontuário é o coração da Fision: anamnese, avaliação e evoluções ficam guardadas com segurança, com histórico de alterações e prontas para imprimir.\n\nAbra um paciente e registre a primeira evolução do dia. Você vai ver como fica mais rápido do que no papel.\n\nPrecisa de ajuda? Clique em \"Suporte\", no canto da tela da Fision, e fale com a gente. Tiramos dúvidas e, se você quiser, fazemos a implantação junto com você.","button":"Registrar uma evolução"},
+  jornada_parabens: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Ativação: parabéns e próximos recursos","when":"4 dias depois do cadastro, para quem já cadastrou paciente, marcou atendimento e registrou prontuário.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Você está indo muito bem, {{nome}}!","body":"Olá, {{nome}}!\n\nA {{clinica}} já tem pacientes, agenda e prontuário na Fision. Parabéns!\n\nTrês recursos que costumam fazer diferença a partir daqui:\n• Portal do paciente: o paciente vê os exercícios e documentos dele pelo celular.\n• Cobranças com Pix e cartão: o pagamento cai direto no Financeiro, com recibo.\n• Agendamento online: um link para o paciente pedir horário sozinho.\n\nPrecisa de ajuda? Clique em \"Suporte\", no canto da tela da Fision, e fale com a gente. Tiramos dúvidas e, se você quiser, fazemos a implantação junto com você.","button":"Continuar na Fision"},
+  jornada_opiniao: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Como está sendo? (durante o teste)","when":"5 dias depois do cadastro, durante o teste grátis. As respostas aparecem em /admin → Suporte.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"{{nome}}, como está sendo a Fision até agora?","body":"Olá, {{nome}}!\n\nQueremos saber, com sinceridade: como está sendo usar a Fision na {{clinica}}?\n\nÉ só um clique numa das opções abaixo. Se algo não estiver bom, a gente quer saber para ajudar.","button":"Responder","choices":[["😀 Estou gostando","bom"],["😐 Mais ou menos","medio"],["😕 Não estou gostando","ruim"]],"choicePath":"opiniao?tipo=teste&nota="},
+  jornada_inativo: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Assinante sem entrar há 7 dias","when":"Quando ninguém da clínica assinante entra na Fision há 7 dias (uma vez por período sem acesso).","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica","dias":"Dias sem entrar"},"subject":"Sentimos sua falta na Fision","body":"Olá, {{nome}}!\n\nFaz {{dias}} dias que ninguém da {{clinica}} entra na Fision. Está tudo bem por aí?\n\nSe alguma coisa está atrapalhando o uso no dia a dia, conte para a gente. Precisa de ajuda? Clique em \"Suporte\", no canto da tela da Fision, e fale com a gente. Tiramos dúvidas e, se você quiser, fazemos a implantação junto com você.","button":"Abrir a Fision"},
+  jornada_nps: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Nota de 0 a 10 (assinantes)","when":"30 dias depois do primeiro pagamento da assinatura. As respostas aparecem em /admin → Suporte.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"De 0 a 10, quanto você indicaria a Fision?","body":"Olá, {{nome}}!\n\nA {{clinica}} completou um mês com a Fision. Obrigado pela confiança!\n\nDe 0 a 10, quanto você indicaria a Fision para um colega fisioterapeuta? É só clicar na nota.","button":"Responder","choices":[["0","0"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"],["8","8"],["9","9"],["10","10"]],"choicePath":"opiniao?tipo=nps&nota="},
+  jornada_resumo_mensal: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Resumo do mês (assinantes)","when":"Nos primeiros dias de cada mês, para clínicas assinantes que tiveram movimento no mês anterior.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica","mes":"Mês do resumo","atendimentos":"Atendimentos realizados","pacientes_novos":"Pacientes novos","evolucoes":"Evoluções registradas","recebido":"Valor recebido"},"subject":"Seu mês na Fision: {{mes}}","body":"Olá, {{nome}}!\n\nVeja como foi {{mes}} na {{clinica}}:\n\n• Atendimentos realizados: {{atendimentos}}\n• Pacientes novos: {{pacientes_novos}}\n• Evoluções registradas: {{evolucoes}}\n• Valor recebido: {{recebido}}\n\nO relatório completo está em Relatórios, dentro da Fision.","button":"Ver meus relatórios"},
+  jornada_recuperar_1: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Não assinou: seus dados continuam aqui","when":"3 dias depois do fim do teste grátis, se a clínica não assinou.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Seus dados na Fision continuam guardados","body":"Olá, {{nome}}!\n\nO teste grátis da {{clinica}} terminou, mas tudo o que você cadastrou continua guardado: pacientes, prontuários e agenda.\n\nPara voltar a registrar atendimentos, é só assinar. Leva menos de 2 minutos.\n\nFicou alguma dúvida antes de decidir? Clique em \"Suporte\" dentro da Fision e fale com a gente.","button":"Assinar a Fision"},
+  jornada_recuperar_2: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Não assinou: o que faltou?","when":"10 dias depois do fim do teste grátis, se a clínica não assinou. As respostas aparecem em /admin → Suporte.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"{{nome}}, o que faltou para a Fision servir para você?","body":"Olá, {{nome}}!\n\nVimos que a {{clinica}} não seguiu com a Fision depois do teste. Pode nos contar o motivo? É só um clique, e ajuda muito a gente a melhorar.","button":"Responder","choices":[["Preço","preco"],["Faltou alguma função","funcao"],["Não tive tempo de testar","tempo"],["Uso outro sistema","outro_sistema"],["Outro motivo","outro"]],"choicePath":"opiniao?tipo=perdido&nota="},
+  jornada_recuperar_3: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Não assinou: último contato","when":"30 dias depois do fim do teste grátis, se a clínica não assinou.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Ainda dá tempo de voltar, {{nome}}","body":"Olá, {{nome}}!\n\nEste é nosso último lembrete. Os dados da {{clinica}} continuam guardados na Fision, e você pode voltar a usar quando quiser, é só assinar.\n\nSe quiser ajuda para recomeçar, fale com a gente pelo \"Suporte\": fazemos a implantação junto com você.","button":"Voltar para a Fision"},
   assinatura_cancelada: {
     group: 'Ciclo do cliente', optional: true, name: 'Assinatura cancelada',
     when: 'Enviado quando a assinatura é cancelada.',
@@ -204,7 +215,7 @@ const SAMPLE = { nome: 'Ana Souza', clinica: 'Clínica Movimento', validade: '48
   dias: '3', data_fim: '27/11/2026', proxima_cobranca: '24/12/2026', acesso_ate: '24/12/2026',
   paciente: 'João Pereira', telefone: '(11) 98888-7777', data: '02/12/2026', hora: '14:00', profissional: 'Dra. Helena Prado',
   endereco: 'Rua das Flores, 100 — Centro', telefone_clinica: '(11) 3333-4444', motivo: 'O horário não está mais disponível.',
-  documento: 'Termo de consentimento — LGPD (v1.0)' };
+  documento: 'Termo de consentimento — LGPD (v1.0)', mes: 'novembro de 2026', atendimentos: '48', pacientes_novos: '6', evolucoes: '41', recebido: 'R$ 6.240,00' };
 
 const VAR_RE = /\{\{\s*([a-z_]+)\s*\}\}/g;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -240,14 +251,22 @@ function merge(key, row) {
 }
 
 // Monta o e-mail final (assunto, texto puro e HTML) a partir do modelo e das variáveis
-function compose(t, vars, url, { footer = null } = {}) {
+function compose(t0, vars, url, { footer = null } = {}) {
+  let t = t0;
   const fill = (s, html) => s.replace(VAR_RE, (_, v) => (html ? esc(vars[v] ?? '') : String(vars[v] ?? '')));
   const subject = fill(t.subject, false).replace(/[\r\n]+/g, ' ').trim();
   const paragraphs = t.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  const text = paragraphs.map((p) => fill(p, false)).join('\n\n') + (url ? `\n\n${fill(t.button || 'Abrir', false)}: ${url}` : '')
+  const text = paragraphs.map((p) => fill(p, false)).join('\n\n') + (t.choices && url ? `\n\n${t.choices.map(([l, v]) => `${l}: ${url}${encodeURIComponent(v)}`).join('\n')}` : url ? `\n\n${fill(t.button || 'Abrir', false)}: ${url}` : '')
     + (footer ? `\n\n--\n${footer.text}: ${footer.url}` : '');
   const ps = paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#0b2a24">${fill(esc(p), true).replace(/\n/g, '<br>')}</p>`).join('');
-  const btn = url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="background:#06D6A0;color:#022a20;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:bold;display:inline-block">${esc(fill(t.button || 'Abrir', false))}</a></p>
+  if (t.choices && url) {
+    const links = t.choices.map(([label, v]) => [label, url + encodeURIComponent(v)]);
+    const many = links.length > 6; // nota de 0 a 10: botões pequenos lado a lado
+    const html2 = links.map(([l, u]) => `<a href="${esc(u)}" style="background:${many ? '#E6FBF6' : '#06D6A0'};color:#022a20;text-decoration:none;padding:${many ? '10px 0' : '12px 18px'};${many ? 'width:36px;text-align:center;' : ''}border-radius:10px;font-weight:bold;display:inline-block;margin:0 6px 8px 0;border:1px solid #06D6A0">${esc(l)}</a>`).join('');
+    const textLinks = links.map(([l, u]) => `${l}: ${u}`).join('\n');
+    t = { ...t, __choicesHtml: `<p style="margin:22px 0 10px">${html2}</p>`, __choicesText: textLinks };
+  }
+  const btn = t.__choicesHtml ? t.__choicesHtml : url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="background:#06D6A0;color:#022a20;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:bold;display:inline-block">${esc(fill(t.button || 'Abrir', false))}</a></p>
 <p style="margin:0;font-size:12px;color:#5b7c74">Se o botão não funcionar, copie e cole este endereço no navegador:<br><span style="word-break:break-all">${esc(url)}</span></p>` : '';
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
 <body style="margin:0;background:#E6FBF6;font-family:Inter,Segoe UI,Arial,sans-serif"><div style="max-width:540px;margin:0 auto;padding:28px 16px">
@@ -258,8 +277,8 @@ ${footer ? `<p style="font-size:12px;color:#4b6b63;margin-top:16px">${esc(footer
 }
 
 // Usado pelo sistema: render('esqueci_senha', { nome, clinica, validade }, url)
-async function render(key, vars, url) {
-  return compose(await load(key), vars, url);
+async function render(key, vars, url, opts) {
+  return compose(await load(key), vars, url, opts);
 }
 async function list() {
   // uma consulta só (várias consultas simultâneas na mesma conexão travam o pooler do Supabase)
@@ -301,7 +320,7 @@ async function isEnabled(key) { return (await load(key)).enabled; }
 function preview(key, t) {
   if (!DEFAULTS[key]) throw Object.assign(new Error('Modelo desconhecido'), { status: 404 });
   const v = check(key, t);
-  return compose({ ...DEFAULTS[key], ...v }, SAMPLE, DEFAULTS[key].link ? 'https://app.exemplo.com.br/#/link-de-exemplo' : null);
+  return compose({ ...DEFAULTS[key], ...v }, SAMPLE, DEFAULTS[key].link ? (DEFAULTS[key].choicePath ? `https://app.exemplo.com.br/app#/${DEFAULTS[key].choicePath}` : 'https://app.exemplo.com.br/#/link-de-exemplo') : null);
 }
 
 module.exports = { DEFAULTS, SAMPLE, render, list, save, reset, preview, check, setEnabled, isEnabled, compose, VAR_RE };

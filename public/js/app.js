@@ -2,6 +2,7 @@ import { h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo } from './
 import { get, post } from './api.js';
 import { phoneField } from './phone.js';
 import { mountSupport, unmountSupport } from './support.js';
+import { opinionPage } from './pages/opinion.js';
 import { state, isClinical, go, getRoute, DEMO } from './state.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientFormPage, patientPage } from './pages/patients.js';
@@ -285,6 +286,7 @@ const ROUTES = [
   [/^financeiro(?:\/(\w+))?$/, () => financePage],
   [/^relatorios$/, () => reportsPage],
   [/^configuracoes(?:\/(\w+))?$/, () => settingsPage],
+  [/^opiniao$/, () => opinionPage],
 ];
 
 let renderSeq = 0;

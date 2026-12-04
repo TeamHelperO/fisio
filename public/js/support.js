@@ -12,6 +12,8 @@ const time = (d) => {
 };
 
 let mounted = null;
+// abre a bolinha direto numa conversa (ex.: depois de enviar a opinião)
+export function openSupportTicket(id) { mounted?.openTicket(id); }
 export function unmountSupport() { if (mounted) { mounted.destroy(); mounted = null; } }
 
 export function mountSupport() {
@@ -121,5 +123,5 @@ export function mountSupport() {
 
   checkUnread();
   unreadTimer = setInterval(() => { if (!open && !document.hidden) checkUnread(); }, 60000);
-  mounted = { destroy: () => { stopChat(); clearInterval(unreadTimer); root.remove(); } };
+  mounted = { destroy: () => { stopChat(); clearInterval(unreadTimer); root.remove(); }, openTicket: (id) => { if (!open) { open = true; panel.hidden = false; fab.classList.add('on'); } showChat(id); } };
 }

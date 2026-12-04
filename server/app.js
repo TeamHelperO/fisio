@@ -477,6 +477,38 @@ route('GET', '/api/unsubscribe', async (ctx) => {
   return { __html: `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Descadastro — Fision</title><link rel="stylesheet" href="/css/legal.css"></head><body><main><h1>E-mails de novidades</h1><p>${msg}</p><p class="back"><a href="/">Ir para a Fision</a></p></main></body></html>` };
 }, { public: true });
 
+// Jornada do cliente: "não quero receber dicas e lembretes" (link no rodapé desses e-mails)
+route('GET', '/api/dicas/sair', async (ctx) => {
+  const email = String(ctx.query.get('e') || '').trim().toLowerCase();
+  const token = String(ctx.query.get('t') || '');
+  const expected = email ? signToken('dicas', email) : '';
+  const ok = expected && token.length === expected.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+  if (ok) await sql.unsafe("INSERT INTO saas.email_optouts(email, kind) VALUES ($1,'dicas') ON CONFLICT DO NOTHING", [email]);
+  const msg = ok ? 'Pronto! Você não receberá mais dicas e lembretes de uso da Fision. Avisos sobre a sua conta e a assinatura continuam sendo enviados.' : 'Link inválido.';
+  return { __html: `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dicas e lembretes — Fision</title><link rel="stylesheet" href="/css/legal.css"></head><body><main><h1>Dicas e lembretes</h1><p>${msg}</p><p class="back"><a href="/app">Ir para a Fision</a></p></main></body></html>` };
+}, { public: true });
+// Opinião dada pelos botões dos e-mails (como está sendo, nota 0–10, motivo de não assinar)
+const FEEDBACK = {
+  teste: { bom: '😀 Estou gostando', medio: '😐 Mais ou menos', ruim: '😕 Não estou gostando' },
+  nps: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [String(i), `Nota ${i}`])),
+  perdido: { preco: 'Preço', funcao: 'Faltou alguma função', tempo: 'Não tive tempo de testar', outro_sistema: 'Uso outro sistema', outro: 'Outro motivo' },
+};
+route('POST', '/api/feedback', async (ctx) => {
+  const kind = String(ctx.body.kind || ''); const score = String(ctx.body.score ?? '');
+  if (!FEEDBACK[kind] || !FEEDBACK[kind][score]) throw new HttpError(400, 'Opção inválida');
+  const comment = String(ctx.body.comment ?? '').trim().slice(0, 4000) || null;
+  // a mesma pessoa clicando de novo no mesmo dia: atualiza em vez de duplicar
+  const prev = (await currentSql().unsafe("SELECT id FROM saas.feedback WHERE clinic_id=$1 AND user_id=$2 AND kind=$3 AND created_at > now() - interval '1 day' ORDER BY id DESC LIMIT 1", [ctx.clinic.id, ctx.user.id, kind]))[0];
+  if (prev) await currentSql().unsafe('UPDATE saas.feedback SET score=$2, comment=COALESCE($3, comment) WHERE id=$1', [prev.id, score, comment]);
+  else await currentSql().unsafe('INSERT INTO saas.feedback(clinic_id, user_id, user_name, kind, score, comment) VALUES ($1,$2,$3,$4,$5,$6)', [ctx.clinic.id, ctx.user.id, ctx.user.name, kind, score, comment]);
+  let ticket = null;
+  if (comment) {
+    const title = { teste: 'Como está sendo a Fision', nps: 'Nota de 0 a 10', perdido: 'Por que não assinou' }[kind];
+    ticket = await supportArea.openTicket(ctx, 'Opinião sobre a Fision', `[${title}: ${FEEDBACK[kind][score]}]\n\n${comment}`);
+  }
+  return { ok: true, label: FEEDBACK[kind][score], ticket_id: ticket?.id || null };
+}, { always: true });
+
 route('POST', '/api/me/password', async (ctx) => {
   const u = await q.get('SELECT * FROM users WHERE id=?', ctx.user.id);
   if (!checkPassword(String(ctx.body.current || ''), u.password_hash)) throw new HttpError(400, 'Senha atual incorreta');
@@ -1904,7 +1936,8 @@ route('PUT', '/api/affiliate', async (ctx) => {
 }, { always: true });
 
 // Chat de suporte (bolinha "Suporte" no canto da tela)
-require('./support').registerClinic({ route });
+const supportArea = require('./support');
+supportArea.registerClinic({ route });
 
 // Webhook do Stripe: mantém a situação da assinatura da clínica sincronizada
 async function syncSubscription(sub) {
@@ -2740,6 +2773,8 @@ async function handler(req, res) {
         if (!u || !u.active) throw new HttpError(401, 'Sessão expirada. Faça login novamente.');
         // renovação deslizante: no banco e no cookie (a sessão expira após 10 h de INATIVIDADE)
         await q.run('UPDATE saas.sessions SET expires_at=? WHERE token_hash=?', Date.now() + SESSION_HOURS * 3600e3, s.token_hash);
+        // último uso da clínica (para a jornada de e-mails: "sentimos sua falta"); gravado no máximo 1 vez por hora
+        if (!clinic.last_seen_at || Date.now() - new Date(clinic.last_seen_at).getTime() > 3600e3) await q.run('UPDATE saas.clinics SET last_seen_at=now() WHERE id=?', clinic.id);
         setCookie(res, token, SESSION_HOURS * 3600);
         ctx.user = u;
         Object.defineProperty(ctx, 'clinic', { get: () => als.getStore().clinic, configurable: true });

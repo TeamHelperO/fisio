@@ -2,7 +2,8 @@
 // E-mails automáticos do ciclo do cliente: boas-vindas, fim do teste grátis e eventos de pagamento.
 // daily() roda no cron diário; onStatusChange() é chamado quando um webhook muda a assinatura.
 // Cada e-mail tem uma "ref" única por clínica + destinatário, então nunca é enviado duas vezes.
-const { sql, q, als, withClinic, getClinic } = require('./core');
+const { sql, q, als, withClinic, getClinic, signToken } = require('./core');
+const templates = require('./emailTemplates');
 const { sendTemplate } = require('./notify');
 
 module.exports = function lifecycle({ clinicAccess, APP_URL }) {
@@ -27,6 +28,99 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
       } catch (e) { failed++; console.error(`E-mail "${key}" para a clínica ${clinic.id} falhou:`, e.message); }
     }
     return { sent, failed };
+  }
+
+  // ---------- Jornada do cliente (dicas, lembretes e opinião) ----------
+  // Ativação no teste grátis, retenção dos assinantes e recuperação de quem não assinou.
+  // Regras: no máximo 1 e-mail da jornada por clínica a cada ~20 h; cada etapa só sai uma vez (ref);
+  // a etapa é pulada se o cliente já fez a ação; quem pediu para sair das dicas não recebe.
+  const money = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const localYmd = (d, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  async function usage(clinic, month) {
+    return withClinic(clinic, async () => {
+      const one = async (s, ...a) => Number((await q.get(s, ...a))?.n || 0);
+      const out = {
+        patients: await one('SELECT COUNT(*)::int n FROM patients'),
+        appts: await one('SELECT COUNT(*)::int n FROM appointments'),
+        records: await one('SELECT COUNT(*)::int n FROM records WHERE deleted_at IS NULL'),
+      };
+      if (month) {
+        const like = `${month}%`;
+        out.month = {
+          atendimentos: await one("SELECT COUNT(*)::int n FROM appointments WHERE status='realizado' AND start LIKE ?", like),
+          pacientes_novos: await one('SELECT COUNT(*)::int n FROM patients WHERE created_at LIKE ?', like),
+          evolucoes: await one("SELECT COUNT(*)::int n FROM records WHERE type='evolucao' AND deleted_at IS NULL AND record_date LIKE ?", like),
+          recebido: Number((await q.get("SELECT COALESCE(SUM(amount),0) n FROM charges WHERE status='pago' AND paid_at LIKE ?", like))?.n || 0),
+        };
+      }
+      return out;
+    });
+  }
+  async function journeyNotify(clinic, key, ref, vars, path) {
+    if (!(await templates.isEnabled(key))) return { sent: 0, failed: 0, off: true };
+    let sent = 0; let failed = 0;
+    const out = new Set((await sql.unsafe("SELECT email FROM saas.email_optouts WHERE kind='dicas'")).map((r) => r.email));
+    for (const a of await admins(clinic)) {
+      const email = String(a.email).toLowerCase();
+      if (out.has(email)) continue;
+      try {
+        const r = await sendTemplate(key, { to: a.email, clinicId: clinic.id, ref: `${ref}|${a.email}`, url: `${APP_URL}/app#/${path}`,
+          vars: { nome: a.name, clinica: clinic.name, ...vars },
+          footer: { text: 'Não quer receber dicas e lembretes da Fision', url: `${APP_URL}/api/dicas/sair?e=${encodeURIComponent(email)}&t=${signToken('dicas', email)}` } });
+        if (r.sent) sent++;
+      } catch (e) { failed++; console.error(`E-mail "${key}" para a clínica ${clinic.id} falhou:`, e.message); }
+    }
+    return { sent, failed };
+  }
+  async function journey(c, a, now, count) {
+    const recent = (await sql.unsafe("SELECT 1 FROM saas.email_log WHERE clinic_id=$1 AND template LIKE 'jornada_%' AND status='enviado' AND created_at > to_timestamp($2) - interval '20 hours' AND created_at <= to_timestamp($2) LIMIT 1", [c.id, now / 1000]))[0];
+    if (recent) return;
+    const done = new Set((await sql.unsafe("SELECT DISTINCT split_part(ref, '|', 1) r FROM saas.email_log WHERE clinic_id=$1 AND template LIKE 'jornada_%' AND status='enviado'", [c.id])).map((r) => r.r));
+    const ageDays = (now - new Date(c.created_at).getTime()) / day;
+    const trialEnd = new Date(c.trial_ends_at).getTime();
+    const paying = PAID.includes(c.subscription_status);
+    const steps = []; // [chave, ref, condição, variáveis, caminho]
+    if (!paying && !c.subscription_status && trialEnd > now) {
+      // fase 1 — ativação durante o teste grátis
+      const u = await usage(c);
+      steps.push(
+        ['jornada_primeiro_paciente', 'j:paciente', ageDays >= 1 && u.patients === 0, {}, 'pacientes/novo'],
+        ['jornada_agenda', 'j:agenda', ageDays >= 2 && u.appts === 0, {}, 'agenda'],
+        ['jornada_evolucao', 'j:evolucao', ageDays >= 3 && u.records === 0, {}, 'evolucoes'],
+        ['jornada_parabens', 'j:parabens', ageDays >= 4 && u.patients > 0 && u.appts > 0 && u.records > 0, {}, 'dashboard'],
+        ['jornada_opiniao', 'j:opiniao', ageDays >= 5, {}, 'opiniao?tipo=teste&nota=']);
+    } else if (paying) {
+      // fase 2 — assinantes: resumo do mês, sentimos sua falta e nota de 0 a 10
+      const today = localYmd(new Date(now), c.timezone);
+      const [y, m, d] = today.split('-').map(Number);
+      const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+      const firstPay = (await sql.unsafe('SELECT MIN(paid_at) t FROM saas.subscription_payments WHERE clinic_id=$1', [c.id]))[0]?.t;
+      const lastSeen = c.last_seen_at ? new Date(c.last_seen_at).getTime() : null;
+      if (d <= 3 && firstPay && new Date(firstPay).getTime() < now - 20 * day) {
+        const u = await usage(c, prev);
+        const mm = u.month;
+        const nomeMes = new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5)) - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        steps.push(['jornada_resumo_mensal', `j:resumo:${prev}`, mm.atendimentos + mm.pacientes_novos + mm.evolucoes > 0 || mm.recebido > 0,
+          { mes: nomeMes, atendimentos: String(mm.atendimentos), pacientes_novos: String(mm.pacientes_novos), evolucoes: String(mm.evolucoes), recebido: money(mm.recebido) }, 'relatorios']);
+      }
+      if (lastSeen && now - lastSeen >= 7 * day) {
+        steps.push(['jornada_inativo', `j:inativo:${ymd(lastSeen)}`, true, { dias: String(Math.floor((now - lastSeen) / day)) }, 'dashboard']);
+      }
+      steps.push(['jornada_nps', 'j:nps', !!firstPay && now - new Date(firstPay).getTime() >= 30 * day, {}, 'opiniao?tipo=nps&nota=']);
+    } else if (!paying && !c.subscription_status && a.reason === 'trial_ended') {
+      // fase 3 — não assinou depois do teste
+      const after = (now - trialEnd) / day;
+      steps.push(
+        ['jornada_recuperar_1', 'j:rec1', after >= 3 && after < 10, {}, 'configuracoes/assinatura'],
+        ['jornada_recuperar_2', 'j:rec2', after >= 10 && after < 30, {}, 'opiniao?tipo=perdido&nota='],
+        ['jornada_recuperar_3', 'j:rec3', after >= 30 && after < 60, {}, 'configuracoes/assinatura']);
+    }
+    for (const [key, ref, cond, vars, path] of steps) {
+      if (!cond || done.has(ref)) continue;
+      const r = await journeyNotify(c, key, ref, vars, path);
+      count(key, r);
+      if (r.sent || r.failed) return; // um por vez
+    }
   }
 
   // ---------- Rotina diária ----------
@@ -54,6 +148,7 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
           count('trial_terminou', await notify(c, 'trial_terminou', `trialfim:${ymd(trialEnd)}`, { data_fim: fmtDate(c.trial_ends_at, tz) }, 'configuracoes/assinatura'));
         }
       }
+      try { await journey(c, a, now, count); } catch (e) { console.error('Jornada de e-mails, clínica', c.id, e.message); }
       // garantia: se um aviso de pagamento recusado não saiu pelo webhook, sai aqui (uma vez por período)
       if (c.subscription_status === 'past_due') {
         count('pagamento_recusado', await notify(c, 'pagamento_recusado', `past_due:${c.current_period_end ? ymd(c.current_period_end) : '-'}`, {}, 'configuracoes/assinatura'));

@@ -592,3 +592,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
   .sp-side { border-right: 0; border-bottom: 1px solid var(--border); max-height: 360px; }
   .sp-convo { min-height: 520px; }
 }
+
+/* Opinião (botões dos e-mails da jornada) */
+.opinion { max-width: 640px; }
+.opinion-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.opinion-choices.nps .btn { min-width: 42px; justify-content: center; padding-left: 0; padding-right: 0; }

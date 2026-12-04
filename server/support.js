@@ -6,7 +6,7 @@
 const { sql, currentSql } = require('./core');
 const { HttpError } = require('./http');
 
-const SUBJECTS = ['Dúvida sobre como usar', 'Assinatura e pagamento', 'Problema ou erro no sistema', 'Agenda e WhatsApp', 'Documentos e prontuário', 'Sugestão de melhoria', 'Outro assunto'];
+const SUBJECTS = ['Dúvida sobre como usar', 'Assinatura e pagamento', 'Problema ou erro no sistema', 'Agenda e WhatsApp', 'Documentos e prontuário', 'Sugestão de melhoria', 'Opinião sobre a Fision', 'Outro assunto'];
 const STATUS = ['aberto', 'respondido', 'resolvido'];
 const MAX_BODY = 4000;
 const text = (v, label) => {
@@ -70,6 +70,15 @@ function registerClinic({ route }) {
   }, opts);
 }
 
+// abre uma conversa em nome do usuário logado (usado pela opinião enviada a partir dos e-mails)
+async function openTicket(ctx, subject, message) {
+  const db = currentSql();
+  const [t] = await db.unsafe('INSERT INTO saas.support_tickets(clinic_id, user_id, user_name, user_email, subject, unread_admin) VALUES ($1,$2,$3,$4,$5,1) RETURNING *',
+    [ctx.clinic.id, ctx.user.id, ctx.user.name || null, ctx.user.email || null, subject]);
+  await db.unsafe("INSERT INTO saas.support_messages(ticket_id, author, author_name, body) VALUES ($1,'cliente',$2,$3)", [t.id, ctx.user.name || null, String(message).slice(0, MAX_BODY)]);
+  return t;
+}
+
 function registerAdmin({ adminRoute, log }) {
   const full = async (id) => (await sql.unsafe(`SELECT t.*, c.name clinic_name, c.owner_email,
       (SELECT body FROM saas.support_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) preview,
@@ -88,6 +97,12 @@ function registerAdmin({ adminRoute, log }) {
     const count = (await sql.unsafe("SELECT status, COUNT(*)::int n, COALESCE(SUM(unread_admin),0)::int u FROM saas.support_tickets GROUP BY status"))
       .reduce((a, r) => { a[r.status] = r.n; a.unread += r.u; return a; }, { aberto: 0, respondido: 0, resolvido: 0, unread: 0 });
     return { subjects: SUBJECTS, count, tickets: rows.map(view) };
+  });
+  adminRoute('GET', '/api/admin/feedback', async () => {
+    const rows = await sql.unsafe(`SELECT f.*, c.name clinic_name FROM saas.feedback f LEFT JOIN saas.clinics c ON c.id=f.clinic_id ORDER BY f.created_at DESC LIMIT 300`);
+    const nps = rows.filter((r) => r.kind === 'nps').map((r) => Number(r.score));
+    const npsScore = nps.length ? Math.round(((nps.filter((n) => n >= 9).length - nps.filter((n) => n <= 6).length) / nps.length) * 100) : null;
+    return { nps: npsScore, nps_answers: nps.length, items: rows.map((r) => ({ id: r.id, clinic_name: r.clinic_name, user_name: r.user_name, kind: r.kind, score: r.score, comment: r.comment, created_at: r.created_at })) };
   });
   adminRoute('GET', '/api/admin/support/unread', async () => ({
     unread: (await sql.unsafe('SELECT COALESCE(SUM(unread_admin),0)::int n FROM saas.support_tickets'))[0].n,
@@ -126,4 +141,4 @@ function registerAdmin({ adminRoute, log }) {
   });
 }
 
-module.exports = { SUBJECTS, registerClinic, registerAdmin };
+module.exports = { SUBJECTS, registerClinic, registerAdmin, openTicket };

@@ -7,7 +7,7 @@ const { currentSql } = require('./core');
 
 // sendTemplate('esqueci_senha', { to, vars, url, clinicId, ref }) → { sent } | { skipped }
 // Lança erro se o envio falhar (quem chama decide o que fazer); o erro fica registrado no histórico.
-async function sendTemplate(key, { to, vars = {}, url = null, clinicId = null, ref = null }) {
+async function sendTemplate(key, { to, vars = {}, url = null, clinicId = null, ref = null, footer = null }) {
   if (!(await templates.isEnabled(key))) return { skipped: 'desativado' };
   const db = currentSql();
   const ins = await db.unsafe(`INSERT INTO saas.email_log(clinic_id, template, recipient, ref, status)
@@ -15,7 +15,7 @@ async function sendTemplate(key, { to, vars = {}, url = null, clinicId = null, r
   if (!ins.length) return { skipped: 'já enviado' };
   const id = ins[0].id;
   try {
-    const msg = await templates.render(key, vars, url);
+    const msg = await templates.render(key, vars, url, { footer });
     const r = await mailer.send({ to, subject: msg.subject, text: msg.text, html: msg.html });
     await db.unsafe("UPDATE saas.email_log SET status='enviado', provider=$2 WHERE id=$1", [id, r.provider]);
     return { sent: true, ...r };

@@ -453,6 +453,20 @@ CREATE TABLE IF NOT EXISTS saas.support_messages (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS support_messages_ticket ON saas.support_messages(ticket_id, id);
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
+-- Jornada do cliente: quem pediu para não receber dicas e lembretes, e as opiniões dadas nos e-mails
+CREATE TABLE IF NOT EXISTS saas.email_optouts (
+  email text NOT NULL, kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (email, kind)
+);
+CREATE TABLE IF NOT EXISTS saas.feedback (
+  id serial PRIMARY KEY,
+  clinic_id integer REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  user_id integer, user_name text,
+  kind text NOT NULL, score text NOT NULL, comment text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS feedback_created ON saas.feedback(created_at DESC);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.

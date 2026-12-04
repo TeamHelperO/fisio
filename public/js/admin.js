@@ -300,6 +300,16 @@ async function suporte(view) {
   const counts = h('div', { class: 'kpis' });
   view.append(head('Suporte', 'Conversas abertas pela bolinha "Suporte" dentro do sistema. Responda por aqui: a pessoa vê a resposta no chat.'), counts,
     h('div', { class: 'sp-wrap card' }, h('div', { class: 'sp-side' }, h('div', { class: 'sp-side-top' }, tabs, search), listBox), convo));
+  // opiniões dadas pelos botões dos e-mails da jornada (como está sendo, nota 0–10, motivo de não assinar)
+  get(A('/feedback')).then((fb) => {
+    const KIND = { teste: 'Como está sendo (teste)', nps: 'Nota 0 a 10', perdido: 'Por que não assinou' };
+    const LABEL = { bom: '😀 Gostando', medio: '😐 Mais ou menos', ruim: '😕 Não gostando', preco: 'Preço', funcao: 'Faltou função', tempo: 'Sem tempo de testar', outro_sistema: 'Usa outro sistema', outro: 'Outro motivo' };
+    view.append(h('div', { style: { height: '16px' } }), card(`Opiniões dos e-mails${fb.nps !== null ? ` · NPS ${fb.nps} (${fb.nps_answers} nota(s))` : ''}`,
+      fb.items.length ? table(['Data', 'Clínica', 'Pessoa', 'Pergunta', 'Resposta', 'Comentário'], fb.items.map((f) => h('tr', null,
+        h('td', { class: 'nowrap' }, fmtTs(f.created_at)), h('td', null, f.clinic_name || '—'), h('td', null, f.user_name || '—'), h('td', null, KIND[f.kind] || f.kind),
+        h('td', { class: 'nowrap' }, h('b', null, LABEL[f.score] || f.score)), h('td', null, f.comment ? f.comment.slice(0, 160) : '—'))))
+        : empty('Nenhuma opinião ainda. Elas chegam pelos e-mails da jornada (Como está sendo?, nota de 0 a 10 e Por que não assinou).')));
+  }).catch(() => {});
 
   const matches = (t) => {
     if (filter === 'ativos' && t.status === 'resolvido') return false;
