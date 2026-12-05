@@ -3,6 +3,7 @@
 // Consultas, pagamentos, documentos, exercícios e diário de dor.
 import { tr, h, icon, toast, modal, brandMark, money } from './ui.js';
 import { LANG, setLang, longDate } from './i18n.js';
+import { muscleMap } from './musclemap.js';
 
 const root = document.getElementById('root');
 const show = (...els) => root.replaceChildren(...els.flat().filter(Boolean));
@@ -244,6 +245,7 @@ async function main() {
         // imagem de site fora da lista permitida (segurança) não carrega: vira um link
         it.media_url && isImage(it.media_url) ? h('img', { src: it.media_url, alt: it.name, loading: 'lazy', referrerpolicy: 'no-referrer',
           onerror: (e) => e.target.replaceWith(h('a', { class: 'btn sm', href: it.media_url, target: '_blank', rel: 'noopener noreferrer' }, 'Ver imagem')) }) : null,
+        muscleMap(it.map, { size: 'sm' }),
         it.steps?.length ? h('ol', null, it.steps.map((st) => h('li', null, st))) : null,
         it.notes ? h('div', { class: 'pt-warn' }, h('b', null, 'Atenção: '), it.notes) : null,
         it.media_url && !isImage(it.media_url) ? h('a', { class: 'btn sm', href: it.media_url, target: '_blank', rel: 'noopener noreferrer' }, 'Ver vídeo') : null)))),

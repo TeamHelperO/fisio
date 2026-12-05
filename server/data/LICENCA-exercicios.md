@@ -1,13 +1,18 @@
 # Catálogo de exercícios — origem e licença
 
-`exercicios.json` contém 321 exercícios (peso corporal, elástico, bola suíça, medicine ball, bosu e rolo)
-selecionados do **ExerciseDB v1** (AscendAPI), obtidos pelo repositório
-[hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset), sob a licença MIT abaixo.
+`exercicios.json` é gerado por `tools/exercicios/build.js` e contém:
 
-- Os nomes, músculos e instruções foram **traduzidos e adaptados para o português** pela Fision
-  (não foram usadas traduções de terceiros).
-- **Nenhuma imagem ou animação foi incluída.** As mídias daquele repositório pertencem à Gym visual
-  (gymvisual.com) e não fazem parte da licença MIT.
+- **1.324 exercícios** (peso corporal, elástico, halteres, barra, polia, aparelhos, kettlebell, bola suíça e outros) do **ExerciseDB v1** (AscendAPI),
+  obtidos pelo repositório [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset), sob a licença MIT abaixo.
+  Nomes, músculos e instruções foram **traduzidos e adaptados para o português** pela Fision (não foram usadas traduções de terceiros);
+  o texto em inglês do conjunto de dados é usado para clínicas em inglês.
+- **82 exercícios de Pilates** (solo, Reformer, Cadillac, Chair e Barrel) com textos **escritos pela Fision**, em português e inglês
+  (`tools/exercicios/pilates.json`).
+- O **mapa muscular** de cada exercício (regiões do corpo destacadas) é derivado dos músculos informados e desenhado pela Fision
+  (`public/js/musclemap.js`).
+
+**Nenhuma imagem ou animação foi incluída.** As mídias daquele repositório pertencem à Gym visual (gymvisual.com)
+e não fazem parte da licença MIT. Cada clínica pode colocar o próprio link de vídeo em qualquer exercício.
 
 ```
 MIT License

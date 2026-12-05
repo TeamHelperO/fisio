@@ -6,6 +6,7 @@ import { SCHEMAS, fieldValue, schemaFor, areaLabel } from './schemas.js';
 import { lineChart } from './charts.js';
 import { painSeries, previousFisica } from './pages/records.js';
 import { resultView, measuresTables, photosView } from './bodycomp.js';
+import { muscleMap } from './musclemap.js';
 
 const P = new URLSearchParams(location.search);
 const doc = document.getElementById('doc');
@@ -242,7 +243,9 @@ const DOCS = {
         h('div', null, h('b', null, 'Frequência'), x.frequency || '—'),
         x.duration ? h('div', { class: 'full' }, h('b', null, 'Duração prevista'), x.duration) : null),
       x.notes ? h('div', { class: 'box term' }, x.notes) : null,
+      x.items.some((it) => it.map) ? h('p', { class: 'mm-note' }, h('i', { class: 'mm-dot mm-t' }), ' Músculo principal  ', h('i', { class: 'mm-dot mm-s' }), ' Músculos auxiliares') : null,
       ...x.items.map((it, i) => h('div', { class: 'exercise' },
+        muscleMap(it.map, { size: 'sm', legend: false }),
         h('div', { class: 'ex-head' }, h('span', { class: 'ex-n' }, i + 1), h('b', null, it.name)),
         dose(it) || it.load ? h('div', { class: 'ex-dose' }, dose(it), it.load ? h('span', null, ` · Carga: ${it.load}`) : null) : null,
         it.steps?.length ? h('ol', null, it.steps.map((s) => h('li', null, s))) : null,

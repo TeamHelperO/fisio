@@ -2,12 +2,13 @@
 import { tr, h, icon, toast, buildForm, fmtDate, empty, debounce, confirmDialog, modal, today } from '../ui.js';
 import { get, post, put, del } from '../api.js';
 import { go, back, openPrint } from '../state.js';
+import { muscleMap } from '../musclemap.js';
 
 let META = null; let LIB = null;
 const meta = async () => (META ||= await get('/exercises/meta'));
 const library = async (force = false) => { if (!LIB || force) LIB = await get('/exercises'); return LIB; };
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const OBJ_TONE = { Fortalecimento: 'blue', 'Alongamento e mobilidade': 'teal', 'Equilíbrio e propriocepção': 'amber', Condicionamento: 'red' };
+const OBJ_TONE = { Fortalecimento: 'blue', 'Alongamento e mobilidade': 'teal', 'Equilíbrio e propriocepção': 'amber', Condicionamento: 'red', Pilates: 'purple' };
 
 // ---------- Filtros e lista (usados na biblioteca e no seletor do programa) ----------
 function browser({ onOpen, pageSize = 40 }) {
@@ -45,7 +46,7 @@ function browser({ onOpen, pageSize = 40 }) {
       && (!terms.length || terms.every((t) => norm([e.name, e.region, e.target, ...(e.muscles || []), e.equipment].join(' ')).includes(t))));
     count.textContent = tr(`${rows.length} exercício(s)`);
     list.replaceChildren(...(rows.length ? rows.slice(0, state.shown).map((e) => h('div', { class: 'list-item click', onclick: () => onOpen(e) },
-      h('span', { class: 'ex-ic' }, icon(e.objective === 'Alongamento e mobilidade' ? 'activity' : e.objective === 'Condicionamento' ? 'trending' : 'target', 17)),
+      h('span', { class: 'ex-ic' }, icon(e.objective === 'Alongamento e mobilidade' || e.objective === 'Pilates' ? 'activity' : e.objective === 'Condicionamento' ? 'trending' : 'target', 17)),
       h('div', { class: 'grow', style: { minWidth: 0 } },
         h('b', null, e.name, e.source === 'clinica' ? h('span', { class: 'badge green', style: { marginLeft: '8px' } }, 'Da clínica') : null),
         h('div', { class: 'muted ex-sub' }, [e.region, e.equipment, e.target].filter(Boolean).join(' · '))),
@@ -59,17 +60,33 @@ function browser({ onOpen, pageSize = 40 }) {
 
 // ---------- Detalhe do exercício ----------
 function exerciseBody(e) {
-  return h('div', { class: 'stack' },
+  const map = muscleMap(e.map);
+  const text = h('div', { class: 'stack grow', style: { minWidth: 0, flex: '1 1 260px' } },
     h('div', { class: 'row' }, h('span', { class: `badge ${OBJ_TONE[e.objective] || 'gray'}` }, e.objective), h('span', { class: 'badge gray' }, e.region), h('span', { class: 'badge gray' }, e.equipment),
       e.source === 'clinica' ? h('span', { class: 'badge green' }, 'Da clínica') : null),
     e.target || e.muscles?.length ? h('p', { style: { margin: 0 } }, h('b', null, 'Músculos: '), [e.target, ...(e.muscles || [])].filter(Boolean).join(', ')) : null,
     h('div', null, h('b', null, 'Como fazer'), h('ol', { class: 'ex-steps' }, (e.steps || []).map((s) => h('li', null, s)))),
     e.media_url ? h('p', { style: { margin: 0 } }, icon('eye', 14), ' ', h('a', { href: e.media_url, target: '_blank', rel: 'noopener noreferrer' }, 'Ver vídeo ou imagem de referência')) : null);
+  return map ? h('div', { class: 'row ex-detail', style: { alignItems: 'flex-start', gap: '18px', flexWrap: 'wrap' } }, text, h('div', { style: { flex: '0 1 280px', margin: '0 auto' } }, map)) : text;
+}
+// Vídeo próprio da clínica num exercício do catálogo
+function mediaForm(e, { onSaved } = {}) {
+  const form = buildForm([{ key: 'media_url', label: 'Link do vídeo ou imagem', type: 'url', placeholder: 'https://…', span: true,
+    help: 'Ex.: um vídeo seu no YouTube ou no Instagram. Aparece no programa do paciente, no portal e na folha impressa. Deixe vazio para remover.' }], { media_url: e.media_url || '' });
+  const save = async () => {
+    const v = form.getValues();
+    try { await put(`/exercises/${e.ref}/media`, { media_url: v.media_url || '' }); toast(v.media_url ? 'Vídeo salvo' : 'Vídeo removido'); LIB = null; m.close(); onSaved && onSaved(); } catch (err) { toast(err.message, 'error'); }
+  };
+  const m = modal({ title: 'Vídeo do exercício', body: h('div', { class: 'stack' }, h('b', null, e.name), form),
+    actions: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Cancelar'), h('button', { class: 'btn primary', onclick: save }, icon('check', 16), 'Salvar')] });
 }
 async function openExercise(ref, { onAdd, onChanged } = {}) {
   const e = await get(`/exercises/${ref}`);
   const actions = [];
-  if (e.source === 'catalogo') actions.push(h('button', { class: 'btn ghost', onclick: () => { m.close(); exerciseForm({ ...e, based_on: e.ref, name: e.name }, { onSaved: onChanged }); } }, icon('edit', 15), 'Personalizar'));
+  if (e.source === 'catalogo') {
+    actions.push(h('button', { class: 'btn ghost', onclick: () => { m.close(); mediaForm(e, { onSaved: onChanged }); } }, icon('eye', 15), e.media_url ? 'Trocar vídeo' : 'Adicionar vídeo'));
+    actions.push(h('button', { class: 'btn ghost', onclick: () => { m.close(); exerciseForm({ ...e, based_on: e.ref, name: e.name }, { onSaved: onChanged }); } }, icon('edit', 15), 'Personalizar'));
+  }
   else {
     actions.push(h('button', { class: 'btn ghost', style: { marginRight: 'auto' }, onclick: async () => {
       if (!(await confirmDialog(`Excluir "${e.name}" da biblioteca da clínica? Programas já prescritos não são alterados.`, { okLabel: 'Excluir', danger: true }))) return;
@@ -79,7 +96,7 @@ async function openExercise(ref, { onAdd, onChanged } = {}) {
   }
   if (onAdd) actions.push(h('button', { class: 'btn primary', onclick: () => { onAdd(e); m.close(); } }, icon('plus', 15), 'Adicionar ao programa'));
   const m = modal({ title: e.name, wide: true, body: h('div', { class: 'stack' }, exerciseBody(e),
-    e.source === 'catalogo' ? h('small', { class: 'help' }, '"Personalizar" cria uma cópia na biblioteca da clínica, onde você pode ajustar o texto e incluir um link de vídeo.') : null), actions });
+    e.source === 'catalogo' ? h('small', { class: 'help' }, '"Adicionar vídeo" coloca o seu link neste exercício para toda a clínica. "Personalizar" cria uma cópia na biblioteca da clínica, onde você pode ajustar o texto.') : null), actions });
 }
 
 // ---------- Cadastro de exercício da clínica ----------
@@ -211,7 +228,7 @@ export async function programEditPage(view, [a, b]) {
     }) : [h('div', { class: 'card' }, empty('Nenhum exercício no programa ainda.', h('button', { class: 'btn primary', onclick: add }, icon('plus', 16), 'Adicionar exercícios')))]));
   };
   function add() {
-    pickExercises((e) => { items.push({ ref: e.ref, name: e.name, region: e.region, equipment: e.equipment, steps: e.steps, media_url: e.media_url, sets: 3, reps: '10' }); render(); });
+    pickExercises((e) => { items.push({ ref: e.ref, name: e.name, region: e.region, equipment: e.equipment, steps: e.steps, media_url: e.media_url, map: e.map, sets: 3, reps: '10' }); render(); });
   }
   const save = async () => {
     if (!form.validate()) return;

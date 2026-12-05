@@ -718,6 +718,14 @@ CREATE TABLE record_photos (
   UNIQUE (record_id, pose)
 );
 `,
+  // v10 — Vídeo próprio da clínica para exercícios do catálogo (sem precisar personalizar)
+  `
+CREATE TABLE exercise_media (
+  ref text PRIMARY KEY, media_url text NOT NULL,
+  updated_by integer REFERENCES users(id) ON DELETE SET NULL,
+  updated_at text NOT NULL DEFAULT ${NOW}
+);
+`,
 ];
 
 let coreReady = null;

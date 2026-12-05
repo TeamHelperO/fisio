@@ -1325,12 +1325,28 @@ route('GET', '/api/clinic/export', async (ctx) => {
 const CATALOG = require('./data/exercicios.json').exercises;
 const CATALOG_BY_CODE = new Map(CATALOG.map((e) => [e.code, e]));
 const EX_REGIONS = [...new Set(CATALOG.map((e) => e.region))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-const EX_OBJECTIVES = ['Fortalecimento', 'Alongamento e mobilidade', 'Equilíbrio e propriocepção', 'Condicionamento', 'Funcional', 'Respiratório', 'Outro'];
-const EX_EQUIPMENT = ['Peso corporal', 'Elástico', 'Halter / caneleira', 'Bola suíça', 'Medicine ball', 'Bosu', 'Rolo', 'Cadeira / banco', 'Degrau', 'Bastão', 'Outro'];
-const catalogView = (e, full) => ({
-  ref: `c-${e.code}`, source: 'catalogo', name: e.name, region: e.region, objective: e.objective, equipment: e.equipment,
-  target: e.target, muscles: e.muscles, ...(full ? { steps: e.steps, source_name: e.source_name } : {}),
-});
+const EX_OBJECTIVES = ['Fortalecimento', 'Alongamento e mobilidade', 'Equilíbrio e propriocepção', 'Condicionamento', 'Pilates', 'Funcional', 'Respiratório', 'Outro'];
+const EX_EQUIPMENT = [...new Set(['Peso corporal', 'Elástico', 'Halter / caneleira', 'Bola suíça', 'Medicine ball', 'Bosu', 'Rolo', 'Cadeira / banco', 'Degrau', 'Bastão',
+  ...CATALOG.map((e) => e.equipment), 'Outro'])];
+// Regiões do mapa muscular (public/js/musclemap.js)
+const MUSCLE_IDS = new Set(['neck', 'traps', 'shoulders', 'chest', 'biceps', 'triceps', 'forearms', 'abs', 'obliques', 'serratus', 'lats', 'upper_back',
+  'lower_back', 'glutes', 'abductors', 'hip_flexors', 'adductors', 'quads', 'hamstrings', 'calves', 'shins', 'cardio']);
+const mapInput = (m) => {
+  const ids = (v) => (Array.isArray(v) ? v : []).map(String).filter((x) => MUSCLE_IDS.has(x)).slice(0, 12);
+  const target = ids(m?.target); const secondary = ids(m?.secondary).filter((x) => !target.includes(x));
+  return target.length || secondary.length ? { target, secondary } : null;
+};
+const catLang = () => (als.getStore()?.clinic?.lang === 'en' ? 'en' : 'pt');
+// Vídeos próprios da clínica para exercícios do catálogo (tabela exercise_media)
+const catalogMedia = async () => new Map((await q.all('SELECT ref, media_url FROM exercise_media')).map((r) => [r.ref, r.media_url]));
+const catalogView = (e, full, media) => {
+  const t = catLang() === 'en' ? e.en : e;
+  return {
+    ref: `c-${e.code}`, source: 'catalogo', name: t.name, region: e.region, objective: e.objective, equipment: e.equipment,
+    target: t.target, muscles: t.muscles, map: e.map, media_url: media?.get(`c-${e.code}`) || null,
+    ...(full ? { steps: t.steps, source_name: e.source_name } : {}),
+  };
+};
 const ownView = (e, full) => ({
   ref: `p-${e.id}`, id: e.id, source: 'clinica', name: e.name, region: e.region, objective: e.objective, equipment: e.equipment,
   target: e.target, muscles: e.muscles ? e.muscles.split('\n').filter(Boolean) : [], media_url: e.media_url, based_on: e.based_on,
@@ -1355,7 +1371,7 @@ function exerciseInput(b) {
 async function findExercise(ref) {
   const m = /^([cp])-(\w{1,10})$/.exec(String(ref || ''));
   if (!m) return null;
-  if (m[1] === 'c') { const e = CATALOG_BY_CODE.get(m[2]); return e ? catalogView(e, true) : null; }
+  if (m[1] === 'c') { const e = CATALOG_BY_CODE.get(m[2]); return e ? catalogView(e, true, await catalogMedia()) : null; }
   const e = await q.get('SELECT * FROM exercises WHERE id=? AND active=1', Number(m[2]) || 0);
   return e ? ownView(e, true) : null;
 }
@@ -1363,18 +1379,33 @@ async function findExercise(ref) {
 route('GET', '/api/exercises/meta', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
   return { regions: EX_REGIONS, objectives: EX_OBJECTIVES, equipment: EX_EQUIPMENT, catalog_count: CATALOG.length,
-    credit: 'Catálogo baseado no ExerciseDB v1 (via hasaneyldrm/exercises-dataset, licença MIT), traduzido e adaptado pela Fision.' };
+    credit: 'Catálogo baseado no ExerciseDB v1 (via hasaneyldrm/exercises-dataset, licença MIT), traduzido e adaptado pela Fision. Exercícios de Pilates escritos pela Fision.' };
 });
 route('GET', '/api/exercises', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
   const own = (await q.all('SELECT * FROM exercises WHERE active=1 ORDER BY name')).map((e) => ownView(e));
-  return [...own, ...CATALOG.map((e) => catalogView(e))];
+  const media = await catalogMedia();
+  return [...own, ...CATALOG.map((e) => catalogView(e, false, media))];
 });
 route('GET', '/api/exercises/:ref', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
   const e = await findExercise(ctx.params.ref);
   if (!e) throw new HttpError(404, 'Exercício não encontrado');
   return e;
+});
+// Vídeo próprio da clínica num exercício do catálogo (vazio remove)
+route('PUT', '/api/exercises/:ref/media', async (ctx) => {
+  requireRole(ctx.user, CLINICAL);
+  const m = /^c-(\w{1,10})$/.exec(String(ctx.params.ref || ''));
+  if (!m || !CATALOG_BY_CODE.has(m[1])) throw new HttpError(404, 'Exercício não encontrado');
+  const media = str(ctx.body.media_url, 500);
+  if (media && !MEDIA_RE.test(media)) throw new HttpError(400, 'O link de vídeo ou imagem precisa começar com https://');
+  if (media) {
+    await q.run('INSERT INTO exercise_media(ref, media_url, updated_by) VALUES (?,?,?) ON CONFLICT (ref) DO UPDATE SET media_url=excluded.media_url, updated_by=excluded.updated_by, updated_at=now_local()',
+      `c-${m[1]}`, media, ctx.user.id);
+  } else await q.run('DELETE FROM exercise_media WHERE ref=?', `c-${m[1]}`);
+  await audit(ctx, 'alterou', 'exercicio', null, null, { ref: `c-${m[1]}`, video: media ? 'definido' : 'removido' });
+  return { ok: true, media_url: media };
 });
 route('POST', '/api/exercises', async (ctx) => {
   requireRole(ctx.user, CLINICAL);
@@ -1429,7 +1460,7 @@ async function programInput(b) {
       ref: base ? base.ref : null,
       name: reqStr(it.name ?? base?.name, 'Nome do exercício', 150),
       region: str(it.region ?? base?.region, 80), equipment: str(it.equipment ?? base?.equipment, 80),
-      steps, media_url: media,
+      steps, media_url: media, map: mapInput(it.map) || mapInput(base?.map),
       sets: optNum(it.sets, 'Séries', 50), reps: str(it.reps, 30), hold_s: optNum(it.hold_s, 'Tempo de sustentação', 3600),
       load: str(it.load, 60), rest_s: optNum(it.rest_s, 'Descanso', 3600), side: str(it.side, 40), notes: str(it.notes, 500),
     });
@@ -2390,7 +2421,7 @@ route('GET', '/api/portal/:token', async (ctx) => inPortal(ctx, async ({ link, c
   const sigs = await q.all("SELECT id, title, expires_at FROM signature_requests WHERE patient_id=? AND status='pendente' AND expires_at >= ? ORDER BY id DESC", p.id, today());
   const programs = (await q.all("SELECT * FROM exercise_programs WHERE patient_id=? AND status='ativo' ORDER BY start_date DESC, id DESC", p.id)).map(programView)
     .map((x) => ({ id: x.id, title: x.title, start_date: x.start_date, frequency: x.frequency, duration: x.duration, notes: x.notes,
-      items: x.items.map((it) => ({ name: it.name, steps: it.steps, media_url: it.media_url, sets: it.sets, reps: it.reps, hold_s: it.hold_s, rest_s: it.rest_s, load: it.load, side: it.side, notes: it.notes })) }));
+      items: x.items.map((it) => ({ name: it.name, steps: it.steps, media_url: it.media_url, map: it.map || null, sets: it.sets, reps: it.reps, hold_s: it.hold_s, rest_s: it.rest_s, load: it.load, side: it.side, notes: it.notes })) }));
   const diary = (await q.all('SELECT * FROM pain_diary WHERE patient_id=? ORDER BY day DESC LIMIT 60', p.id)).map(diaryView);
   return {
     clinic: { name: s.clinic_name || clinic.name, phone: s.phone || '', email: s.email || '', address: s.address || '' },

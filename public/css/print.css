@@ -66,3 +66,22 @@ table.grid tfoot td { font-weight: 700; background: #eef8f4; }
   .toolbar { display: none; }
   .page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
 }
+
+/* Mapa muscular (js/musclemap.js) */
+.exercise::after { content: ''; display: block; clear: both; }
+.exercise .mm-fig { float: right; width: 118px; margin: 0 0 4px 10px; }
+.mm-note { font-size: 10.5px; color: var(--muted); margin: 6px 0; display: flex; align-items: center; gap: 4px; }
+.mm-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mm { width: 100%; height: auto; display: block; }
+.mm-md { max-width: 300px; }
+.mm-sm { max-width: 170px; }
+.mm-body { fill: #94a3b8; fill-opacity: .16; stroke: #64748b; stroke-opacity: .45; stroke-width: .6; }
+.mm-m { fill: #94a3b8; fill-opacity: .22; stroke: #64748b; stroke-opacity: .35; stroke-width: .4; }
+.mm-t { fill: #e5484d; fill-opacity: .88; stroke: #b4232a; stroke-opacity: .8; }
+.mm-s { fill: #f59e0b; fill-opacity: .6; stroke: #c27803; stroke-opacity: .6; }
+.mm-label { font-size: 8px; fill: #64748b; font-family: inherit; }
+.mm-legend { display: flex; gap: 14px; font-size: 12px; color: #64748b; }
+.mm-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.mm-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.mm-dot.mm-t { background: #e5484d; }
+.mm-dot.mm-s { background: #f59e0b; }

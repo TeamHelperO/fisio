@@ -1,13 +1,13 @@
 // Service worker da Fision (PWA).
 // Guarda apenas a "casca" do aplicativo (HTML, CSS, JS e ícones) para abrir rápido e funcionar como app instalado.
 // Dados de pacientes e respostas da API NUNCA são guardados no aparelho (/api/* passa direto pela rede).
-const VERSION = 'fisio-v39';
+const VERSION = 'fisio-v40';
 const SHELL = [
   '/app', '/app.html', '/css/app.css', '/favicon.svg', '/img/fision-mark.svg', '/img/fision-logo.svg', '/fonts/inter-latin-var.woff2', '/manifest.webmanifest', '/css/bodycomp.css', '/js/bodycomp.js', '/js/pixel.js',
   '/icons/icon-192.png', '/icons/icon-512.png',
   '/js/app.js', '/js/api.js', '/js/ui.js', '/js/phone.js', '/js/support.js', '/js/state.js', '/js/charts.js', '/js/schemas.js', '/js/pwa.js',
   '/js/pages/dashboard.js', '/js/pages/patients.js', '/js/pages/records.js', '/js/pages/agenda.js',
-  '/js/pages/finance.js', '/js/pages/reports.js', '/js/pages/settings.js', '/js/pages/exercises.js', '/js/pages/signatures.js', '/js/pages/paylink.js', '/js/pages/portal.js', '/js/pages/whatsapp.js', '/js/pages/affiliate.js', '/js/pages/opinion.js', '/js/tour.js',
+  '/js/pages/finance.js', '/js/pages/reports.js', '/js/pages/settings.js', '/js/pages/exercises.js', '/js/musclemap.js', '/js/pages/signatures.js', '/js/pages/paylink.js', '/js/pages/portal.js', '/js/pages/whatsapp.js', '/js/pages/affiliate.js', '/js/pages/opinion.js', '/js/tour.js',
   '/js/i18n.js', '/js/i18n/en.js', '/js/i18n/en-core.js', '/js/i18n/en-clinical.js', '/js/i18n/en-records.js', '/js/i18n/en-settings.js', '/js/i18n/en-public.js', '/js/i18n/en-server.js',
 ];
 

@@ -118,7 +118,7 @@ export default {
   'Pedido recusado': 'Request declined',
   'às': 'at',
 
-  // exercícios — categorias do catálogo (os nomes e passos dos exercícios do catálogo seguem em português)
+  // exercícios — categorias do catálogo (nomes, músculos e passos vêm em inglês do servidor para clínicas em inglês)
   'Abdômen e core': 'Abdomen and core', 'Quadril e coxa': 'Hip and thigh', 'Costas e coluna': 'Back and spine', 'Perna, tornozelo e pé': 'Leg, ankle and foot',
   'Antebraço e punho': 'Forearm and wrist', 'Braço': 'Arm', 'Pescoço': 'Neck',
   'abdômen': 'abdominals', 'abdutores': 'abductors', 'eretores da coluna': 'spinal erectors', 'adutores': 'adductors', 'glúteos': 'glutes',
@@ -140,6 +140,19 @@ export default {
   'Como fazer': 'How to do it',
   'Ver vídeo ou imagem de referência': 'View reference video or image',
   'Personalizar': 'Customise',
+  // biblioteca ampliada: aparelhos, Pilates, mapa muscular e vídeo próprio
+  'Halteres': 'Dumbbells', 'Barra W': 'EZ bar', 'Barra hexagonal': 'Trap bar', 'Aparelho': 'Machine', 'Smith': 'Smith machine',
+  'Leg press / hack': 'Leg press / hack', 'Anilha / carga extra': 'Weight plate / added load', 'Roda abdominal': 'Ab wheel', 'Corda': 'Rope',
+  'Ergômetro': 'Cardio machine', 'Halter / caneleira': 'Dumbbell / ankle weight', 'Cadeira / banco': 'Chair / bench', 'Outro': 'Other',
+  'Pilates': 'Pilates', 'Pilates solo': 'Pilates mat', 'Pilates Reformer': 'Pilates Reformer', 'Pilates Cadillac': 'Pilates Cadillac',
+  'Pilates Chair': 'Pilates Chair', 'Pilates Barrel': 'Pilates Barrel', 'Ombro': 'Shoulder', 'Peitoral': 'Chest',
+  'Mapa dos músculos trabalhados': 'Map of the muscles worked', 'Frente': 'Front', 'Costas': 'Back', 'Principal': 'Main', 'Auxiliares': 'Assisting',
+  'Músculo principal': 'Main muscle', 'Músculos auxiliares': 'Assisting muscles',
+  'Adicionar vídeo': 'Add video', 'Trocar vídeo': 'Change video', 'Vídeo do exercício': 'Exercise video', 'Link do vídeo ou imagem': 'Video or image link',
+  'Vídeo salvo': 'Video saved', 'Vídeo removido': 'Video removed',
+  'Ex.: um vídeo seu no YouTube ou no Instagram. Aparece no programa do paciente, no portal e na folha impressa. Deixe vazio para remover.': 'E.g. your own video on YouTube or Instagram. It shows in the patient programme, the portal and the printed sheet. Leave empty to remove.',
+  '"Adicionar vídeo" coloca o seu link neste exercício para toda a clínica. "Personalizar" cria uma cópia na biblioteca da clínica, onde você pode ajustar o texto.': '"Add video" puts your link on this exercise for the whole clinic. "Customise" creates a copy in the clinic library, where you can edit the text.',
+  'Catálogo baseado no ExerciseDB v1 (via hasaneyldrm/exercises-dataset, licença MIT), traduzido e adaptado pela Fision. Exercícios de Pilates escritos pela Fision.': 'Catalogue based on ExerciseDB v1 (via hasaneyldrm/exercises-dataset, MIT licence), adapted by Fision. Pilates exercises written by Fision.',
   'Excluir "{0}" da biblioteca da clínica? Programas já prescritos não são alterados.': "Delete \"{0}\" from the clinic library? Programmes already prescribed won't change.",
   'Exercício excluído': 'Exercise deleted',
   'Editar': 'Edit',
