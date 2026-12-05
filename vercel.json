@@ -195,5 +195,40 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "fisiogestao-sigma.vercel.app"
+        }
+      ],
+      "destination": "https://fision.dominusholding.com.br/$1",
+      "permanent": true
+    },
+    {
+      "source": "/((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "fisiogestao-rojersidney-gmailcoms-projects.vercel.app"
+        }
+      ],
+      "destination": "https://fision.dominusholding.com.br/$1",
+      "permanent": true
+    },
+    {
+      "source": "/((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "fisiogestao-git-saas-rojersidney-gmailcoms-projects.vercel.app"
+        }
+      ],
+      "destination": "https://fision.dominusholding.com.br/$1",
+      "permanent": true
+    }
   ]
 }
