@@ -327,3 +327,39 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .chat.anim .msg.on, .msg.typing { animation: none; }
   .msg.typing i { animation: none; opacity: .7; }
 }
+
+/* ===== LP2 (/comece): demonstração WhatsApp → agenda, oferta e benefícios agrupados ===== */
+.lp2-hero .hero-copy h1 { max-width: 15ch; }
+.offer-line b, .offer-line .js-price-inline { color: #fff; font-weight: 700; }
+.micro.dark.offer-line .js-price-inline { color: inherit; }
+.link-light { color: #b9d8cf; text-decoration: underline; text-underline-offset: 3px; }
+.lp2-hero { padding-top: 112px; padding-bottom: 64px; }
+.lp2-demo { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; }
+.lp2-demo .device { width: 250px; padding-bottom: 30px; }
+.lp2-demo .phone::before { top: 130px; height: 64px; }
+.lp2-demo .device { margin: 0; }
+.lp2-agenda { position: relative; flex: 0 0 230px; width: 230px; background: #fff; color: #0b2a24; border-radius: 14px; box-shadow: 0 18px 40px rgba(0,0,0,.35); border: 1px solid var(--line); overflow: hidden; }
+.lp2-agenda-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px; background: #f3fbf8; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.lp2-agenda-head small { color: var(--muted); font-size: 10.5px; }
+.lp2-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.lp2-row:last-child { border-bottom: 0; }
+.lp2-row .t { font-weight: 700; color: var(--green-text); background: rgba(6,214,160,.12); border-radius: 6px; padding: 3px 6px; font-size: 10.5px; }
+.lp2-row .n { flex: 1; font-weight: 600; }
+.lp2-row .n small { display: block; font-weight: 400; color: var(--muted); font-size: 10px; }
+.lp2-row.js-demo-row { background: #f7fffc; }
+.tag.flash { animation: lp2-flash 1.2s ease; }
+@keyframes lp2-flash { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(6,214,160,.6); } 40% { transform: scale(1.12); box-shadow: 0 0 0 6px rgba(6,214,160,.25); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(6,214,160,0); } }
+.lp2-demo-note { flex-basis: 100%; text-align: center; margin: 0; font-size: 12px; color: #8fb8ad; }
+.lp2-benefits { grid-template-columns: repeat(3, 1fr); }
+.lp2-benefits .checks { margin: 10px 0 0; padding: 0; }
+.lp2-benefits .checks li { font-size: 14.5px; }
+@media (max-width: 960px) {
+  .lp2-benefits { grid-template-columns: 1fr; }
+}
+@media (max-width: 820px) {
+  /* no celular a demonstração vem logo abaixo do botão principal */
+  .lp2-hero .hero-grid { gap: 26px; }
+  .lp2-demo { flex-direction: column; }
+  .lp2-agenda { flex-basis: auto; width: min(320px, 100%); }
+}
+@media (prefers-reduced-motion: reduce) { .tag.flash { animation: none; } }

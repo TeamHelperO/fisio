@@ -139,42 +139,64 @@ const inviteCode = () => {
   try { const r = JSON.parse(localStorage.getItem('fision_ref') || 'null'); return r && Date.now() - r.at < 90 * 864e5 ? r.code : undefined; } catch { return undefined; }
 };
 let TRIAL_DAYS = 7; // atualizado com o valor configurado no /admin
-fetch('/api/public/plan').then((r) => r.json()).then((p) => { if (p.trial_days) TRIAL_DAYS = p.trial_days; }).catch(() => {});
+let PRICE = 29.9; // preço mensal configurado no /admin (o mesmo da página /comece)
+fetch('/api/public/plan').then((r) => r.json()).then((p) => { if (p.trial_days) TRIAL_DAYS = p.trial_days; if (p.price) PRICE = Number(p.price); }).catch(() => {});
+// Cadastro: só o que é preciso para liberar o teste. O CREFITO fica para o Perfil (tela aberta logo depois).
 function signupScreen() {
   const f = {
-    clinic_name: h('input', { class: 'input', required: true, placeholder: 'Ex.: Clínica Movimento ou seu nome' }),
-    name: h('input', { class: 'input', required: true, autocomplete: 'name' }), crefito: h('input', { class: 'input', placeholder: 'Ex.: 123456-F' }),
-    email: h('input', { class: 'input', type: 'email', autocomplete: 'username', required: true }),
+    clinic_name: h('input', { class: 'input', required: true, name: 'clinic_name', placeholder: 'Ex.: Clínica Movimento ou seu nome' }),
+    name: h('input', { class: 'input', required: true, name: 'name', autocomplete: 'name' }),
+    email: h('input', { class: 'input', type: 'email', name: 'email', autocomplete: 'username', required: true }),
     phone: phoneField({ required: true }),
-    password: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true }),
-    password2: h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true }),
-    terms: h('input', { type: 'checkbox' }),
+    password: h('input', { class: 'input', type: 'password', name: 'password', autocomplete: 'new-password', required: true }),
+    password2: h('input', { class: 'input', type: 'password', name: 'password2', autocomplete: 'new-password', required: true }),
+    terms: h('input', { type: 'checkbox', name: 'terms' }),
     marketing: h('input', { type: 'checkbox' }),
     whatsapp: h('input', { type: 'checkbox' }),
   };
+  f.phone.input.name = 'phone';
   const btn = h('button', { class: 'btn primary', type: 'submit' }, `Começar teste grátis de ${TRIAL_DAYS} dias`);
-  window.fisionPixel?.track('SignupView', { content_name: 'cadastro' }); // jornada do lead: abriu o cadastro
+  // Funil do cadastro (GA4): aberto → iniciado (1ª interação) → erros por campo (sem os valores) → teste ativado
+  const track = (name, params = {}) => window.fisionPixel?.track(name, { content_name: 'cadastro', ...params });
+  track('SignupView');
+  let started = false;
+  const start = () => { if (!started) { started = true; track('SignupStart'); } };
+  const fail = (field, type) => track('SignupError', { field, error_type: type });
   const form = h('form', { class: 'auth-box stack', onsubmit: async (e) => {
     e.preventDefault();
-    if (!f.phone.valid()) { f.phone.focus(); return toast(f.phone.country().iso === 'BR' ? 'Informe o telefone com DDD (ex.: (11) 98765-4321)' : `Confira o telefone: o número de ${tr(f.phone.country().name)} está incompleto`, 'error'); }
-    if (f.password.value !== f.password2.value) return toast('As senhas não conferem', 'error');
-    if (!f.terms.checked) return toast('Para continuar, aceite os Termos de Uso e a Política de Privacidade', 'error');
+    if (!f.phone.valid()) { fail('phone', 'formato'); f.phone.focus(); return toast(f.phone.country().iso === 'BR' ? 'Informe o telefone com DDD (ex.: (11) 98765-4321)' : `Confira o telefone: o número de ${tr(f.phone.country().name)} está incompleto`, 'error'); }
+    if (f.password.value !== f.password2.value) { fail('password2', 'diferente'); return toast('As senhas não conferem', 'error'); }
+    if (!f.terms.checked) { fail('terms', 'nao_marcado'); return toast('Para continuar, aceite os Termos de Uso e a Política de Privacidade', 'error'); }
     btn.disabled = true;
     try {
       let timezone; try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* sem fuso */ }
-      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode(), lang: LANG, timezone });
-      // Pixel do Meta: conta criada e teste grátis iniciado (sem dados pessoais)
-      window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: CURRENCY, value: 'plano' });
-      window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: 'plano', predicted_ltv: 'plano' });
+      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode(), lang: LANG, timezone });
+      // conta criada = teste ativado. Uma vez por conta, mesmo que a tela seja recarregada (sem dados pessoais)
+      const once = `fision_trial_evt_${String(r.email || '').toLowerCase()}`;
+      let sent = false; try { sent = !!localStorage.getItem(once); localStorage.setItem(once, '1'); } catch { /* navegação privada */ }
+      if (!sent) {
+        track('CompleteRegistration', { status: true, currency: CURRENCY, value: 'plano' });
+        window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: 'plano', predicted_ltv: 'plano' });
+      }
       toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) à Fision.'); location.hash = '#/configuracoes/perfil'; await boot();
-    } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
+    } catch (err) {
+      // erro do servidor: só o tipo (o texto e os valores digitados não vão para o GA4)
+      const m = String(err.message || '');
+      if (/já existe uma conta/i.test(m)) fail('email', 'ja_cadastrado');
+      else if (/e-mail/i.test(m)) fail('email', 'formato');
+      else if (/senha/i.test(m)) fail('password', 'senha_fraca');
+      else if (/telefone/i.test(m)) fail('phone', 'formato');
+      else if (/tentativas/i.test(m)) fail('servidor', 'limite_de_tentativas');
+      else fail('servidor', err.status ? `http_${err.status}` : 'sem_conexao');
+      toast(err.message, 'error'); btn.disabled = false;
+    }
   } },
-    h('div', null, h('h2', null, 'Crie sua conta'), h('p', null, `${TRIAL_DAYS} dias grátis, sem cartão de crédito. Depois, assine para continuar registrando — seus dados ficam sempre disponíveis para consulta.`)),
-    h('label', { class: 'field' }, h('span', null, 'Nome da clínica ou consultório'), f.clinic_name),
+    h('div', null, h('h2', null, `Crie sua conta e comece seus ${TRIAL_DAYS} dias grátis`),
+      h('p', null, LANG === 'pt' ? `Sem cartão. Depois, ${PRICE.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/mês se você decidir continuar.` : `${TRIAL_DAYS} dias grátis, sem cartão de crédito. Depois, assine para continuar registrando — seus dados ficam sempre disponíveis para consulta.`)),
+    h('label', { class: 'field' }, h('span', null, 'Nome da clínica ou consultório'), f.clinic_name, h('small', { class: 'help' }, 'Aparece nos documentos e nas mensagens aos pacientes. Se atende sozinho, use o seu nome.')),
     h('label', { class: 'field' }, h('span', null, 'Seu nome completo'), f.name),
-    h('label', { class: 'field' }, h('span', null, 'CREFITO'), f.crefito),
     h('label', { class: 'field' }, h('span', null, 'E-mail (será seu login)'), f.email),
-    h('label', { class: 'field' }, h('span', null, 'Telefone / WhatsApp'), f.phone.el),
+    h('label', { class: 'field' }, h('span', null, 'Telefone / WhatsApp'), f.phone.el, h('small', { class: 'help' }, 'Para a equipe da Fision falar com você durante o teste e enviar avisos da sua conta.')),
     h('label', { class: 'field' }, h('span', null, 'Senha'), f.password, h('small', { class: 'help' }, 'Mínimo de 8 caracteres, com letras e números.')),
     h('label', { class: 'field' }, h('span', null, 'Confirmar senha'), f.password2),
     h('label', { class: 'terms-check' }, f.terms, h('span', null, 'Li e aceito os ', h('a', { href: LANG === 'pt' ? '/termos.html' : '/en/terms.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: LANG === 'pt' ? '/privacidade.html' : '/en/privacy.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), '.')),
@@ -182,6 +204,13 @@ function signupScreen() {
     LANG === 'pt' ? h('label', { class: 'terms-check' }, f.whatsapp, h('span', null, 'Quero receber novidades, lembretes e ofertas da Fision pelo WhatsApp (opcional — para sair, é só responder SAIR).')) : null, // o WhatsApp da Fision fala português
     btn,
     h('p', { class: 'auth-switch' }, 'Já tem conta? ', h('a', { href: '#/', onclick: (e) => { e.preventDefault(); loginScreen(); } }, 'Entrar')));
+  // 1ª interação de verdade (o foco automático no primeiro campo não conta)
+  form.addEventListener('input', start); form.addEventListener('change', start);
+  // campo obrigatório vazio ou e-mail mal escrito (validação do próprio navegador)
+  form.addEventListener('invalid', (e) => {
+    const el = e.target; const v = el.validity || {};
+    fail(el.name || 'campo', v.valueMissing ? 'vazio' : v.typeMismatch ? 'formato' : 'invalido');
+  }, true);
   authShell(form); setTimeout(() => f.clinic_name.focus(), 50);
 }
 

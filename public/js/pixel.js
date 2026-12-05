@@ -15,6 +15,21 @@
   var useGtm = function () { return site && !!gtmId; };
   // value: 'plano' é trocado pelo preço da assinatura configurado no painel
   var fix = function (p) { var o = {}; for (var k in (p || {})) o[k] = p[k]; if (o.value === 'plano') o.value = price || 0; if (o.predicted_ltv === 'plano') o.predicted_ltv = (price || 0) * 12; return o; };
+  // Origem e campanha (utm_*, gclid, fbclid): guardadas ao chegar e repetidas nos eventos do cadastro,
+  // para o funil LP → clique → cadastro → teste aparecer por campanha mesmo depois de trocar de página.
+  var UTM_KEY = 'fision_utm'; var UTM_FIELDS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+  (function () {
+    try {
+      var q = new URLSearchParams(location.search); var o = {}; var any = false;
+      UTM_FIELDS.forEach(function (k) { var v = q.get(k); if (v) { o[k] = v.slice(0, 100); any = true; } });
+      if (!o.utm_source && q.get('gclid')) { o.utm_source = 'google'; o.utm_medium = 'cpc'; any = true; }
+      if (!o.utm_source && q.get('fbclid')) { o.utm_source = 'facebook'; o.utm_medium = 'paid_social'; any = true; }
+      if (any) { o.at = Date.now(); localStorage.setItem(UTM_KEY, JSON.stringify(o)); }
+    } catch (e) { /* navegação privada */ }
+  })();
+  function utm() {
+    try { var o = JSON.parse(localStorage.getItem(UTM_KEY) || 'null'); if (!o || Date.now() - o.at > 30 * 864e5) return {}; var r = {}; UTM_FIELDS.forEach(function (k) { if (o[k]) r[k] = o[k]; }); return r; } catch (e) { return {}; }
+  }
   var store = {
     get: function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
     set: function (v) { try { localStorage.setItem(KEY, v); } catch (e) { /* navegação privada */ } },
@@ -27,6 +42,11 @@
     PriceView: { fb: null, ga: 'view_pricing', dl: 'price_view' },
     FaqOpen: { fb: null, ga: 'faq_open', dl: 'faq_open' },
     SignupView: { fb: null, ga: 'signup_view', dl: 'signup_view' },
+    // funil da LP de anúncios (/comece) e do cadastro: seção vista, clique por posição, início e erros do formulário
+    LpSectionView: { fb: null, ga: 'lp_section_view', dl: 'lp_section_view' },
+    LpCtaClick: { fb: null, ga: 'lp_cta_click', dl: 'lp_cta_click' },
+    SignupStart: { fb: null, ga: 'signup_start', dl: 'signup_start' },
+    SignupError: { fb: null, ga: 'signup_error', dl: 'signup_error' },
     CompleteRegistration: { fb: 'CompleteRegistration', ga: 'sign_up', dl: 'sign_up' },
     StartTrial: { fb: 'StartTrial', ga: 'start_trial', dl: 'start_trial' },
     Purchase: { fb: 'Purchase', ga: 'purchase', dl: 'purchase' },
@@ -36,7 +56,7 @@
   function gaSend(ev, p, opts) {
     if (!gaId || !window.gtag || !ev) return;
     var o = {};
-    ['content_name', 'cta_local', 'cta_texto', 'pergunta'].forEach(function (k) { if (p[k]) o[k] = p[k]; });
+    ['content_name', 'cta_local', 'cta_texto', 'pergunta', 'section_id', 'cta_position', 'field', 'error_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) { if (p[k]) o[k] = p[k]; });
     if (MONEY[ev]) { o.currency = p.currency || 'BRL'; o.value = p.value || 0; }
     if (ev === 'sign_up') o.method = 'email';
     if (ev === 'purchase') { o.transaction_id = (opts && opts.eventID) || ('assinatura-' + Date.now()); o.items = [{ item_id: 'fision-mensal', item_name: 'Assinatura Fision', price: p.value || 0, quantity: 1 }]; }
@@ -45,6 +65,8 @@
   function send(name, params, opts) {
     var e = EVENTS[name] || { fb: null, ga: null, dl: name };
     var p = fix(params);
+    // origem do anúncio guardada na entrada (vale para a LP e para o cadastro em /app)
+    var u = utm(); for (var uk in u) if (p[uk] === undefined) p[uk] = u[uk];
     var eventID = opts && opts.eventID ? String(opts.eventID) : null;
     if (useGtm()) {
       var d = { event: e.dl, lp: p.content_name || document.body.getAttribute('data-lp') || null };

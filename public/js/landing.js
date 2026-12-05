@@ -33,11 +33,34 @@
       if (el.closest('.cta-final')) return 'final';
       var s = el.closest('section'); return s && s.id ? s.id : 'pagina';
     };
-    $$('a[href^="/app#/criar-conta"]').forEach(function (a) {
+    // botões de teste grátis (com ou sem ?lang= no endereço). data-cta diz a posição: primeira_dobra, oferta, fim_da_pagina…
+    $$('a[href*="#/criar-conta"]').forEach(function (a) {
       a.addEventListener('click', function () {
         pixel('Lead', { content_name: lp, cta_local: where(a), cta_texto: a.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), currency: 'BRL', value: 'plano' });
+        pixel('LpCtaClick', { content_name: lp, cta_position: a.getAttribute('data-cta') || where(a) });
       });
     });
+    // seções que mostram o interesse (demonstração, oferta, dúvidas): uma vez por seção a cada carregamento
+    var secs = $$('[data-section]');
+    if (secs.length && 'IntersectionObserver' in window) {
+      var sio = new IntersectionObserver(function (en) {
+        en.forEach(function (e) {
+          if (!e.isIntersecting) return;
+          sio.unobserve(e.target);
+          pixel('LpSectionView', { content_name: lp, section_id: e.target.getAttribute('data-section') });
+        });
+      }, { threshold: 0.35 });
+      secs.forEach(function (el) { sio.observe(el); });
+    }
+    // demonstração: quando o "SIM" aparece no celular, a consulta vira "Confirmado" na agenda
+    var demoTag = $('.js-demo-tag'); var demoOut = $('.js-demo-chat .msg.out');
+    if (demoTag && demoOut && 'MutationObserver' in window) {
+      var setDemo = function (ok) { demoTag.textContent = ok ? 'Confirmado' : 'Agendado'; demoTag.classList.toggle('ok', ok); demoTag.classList.toggle('flash', ok); };
+      new MutationObserver(function () {
+        if (demoOut.classList.contains('on')) setTimeout(function () { if (demoOut.classList.contains('on')) setDemo(true); }, 700);
+        else setDemo(false);
+      }).observe(demoOut, { attributes: true, attributeFilter: ['class'] });
+    }
     var price = $('#precos .price-card, #oferta .price-card') || $('#precos, #oferta');
     if (price && 'IntersectionObserver' in window) {
       var pio = new IntersectionObserver(function (en) {
@@ -144,6 +167,7 @@
       } else if (p.price) {
         var brl = function (v) { return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
         setText('.js-price', brl(p.price));
+        setText('.js-price-inline', brl(p.price));
         setText('.js-price-per', '/mês');
         setText('.js-price-day', brl(Math.ceil((p.price / 30) * 100) / 100));
         $$('.js-price-day-box').forEach(function (el) { el.hidden = false; });
