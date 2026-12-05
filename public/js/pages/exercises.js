@@ -1,5 +1,5 @@
 // Biblioteca de exercícios e programas de exercícios (prescrição para o paciente)
-import { h, icon, toast, buildForm, fmtDate, empty, debounce, confirmDialog, modal, today } from '../ui.js';
+import { tr, h, icon, toast, buildForm, fmtDate, empty, debounce, confirmDialog, modal, today } from '../ui.js';
 import { get, post, put, del } from '../api.js';
 import { go, back, openPrint } from '../state.js';
 
@@ -43,7 +43,7 @@ function browser({ onOpen, pageSize = 40 }) {
     const rows = all.filter((e) => (!state.region || e.region === state.region) && (!state.objective || e.objective === state.objective)
       && (!state.equipment || e.equipment === state.equipment) && (!state.source || e.source === state.source)
       && (!terms.length || terms.every((t) => norm([e.name, e.region, e.target, ...(e.muscles || []), e.equipment].join(' ')).includes(t))));
-    count.textContent = `${rows.length} exercício(s)`;
+    count.textContent = tr(`${rows.length} exercício(s)`);
     list.replaceChildren(...(rows.length ? rows.slice(0, state.shown).map((e) => h('div', { class: 'list-item click', onclick: () => onOpen(e) },
       h('span', { class: 'ex-ic' }, icon(e.objective === 'Alongamento e mobilidade' ? 'activity' : e.objective === 'Condicionamento' ? 'trending' : 'target', 17)),
       h('div', { class: 'grow', style: { minWidth: 0 } },

@@ -2,7 +2,7 @@
 // API da Fision (SaaS multi-clínica). Exporta `handler(req, res)`, usado pela Vercel (api/index.js)
 // e pelo servidor local de desenvolvimento (server/server.js).
 const crypto = require('crypto');
-const { q, tx, sql, currentSql, als, encrypt, decrypt, nowParts, TIMEZONES, signToken, ensureCore, withClinic, getClinic, createClinic, dropClinic, sealPlatform, openPlatform } = require('./core');
+const { q, tx, sql, currentSql, als, encrypt, decrypt, nowParts, TIMEZONES, WORLD_TIMEZONES, validTimezone, signToken, ensureCore, withClinic, getClinic, createClinic, dropClinic, sealPlatform, openPlatform } = require('./core');
 const { HttpError, route, match, readBody, parseCookies, send, SECURITY_HEADERS } = require('./http');
 const stripe = require('./stripe');
 const mp = require('./mercadopago');
@@ -149,7 +149,7 @@ function clinicAccess(c) {
 }
 function clinicInfo(c) {
   return {
-    id: c.id, name: c.name, timezone: c.timezone, trial_ends_at: c.trial_ends_at,
+    id: c.id, name: c.name, timezone: c.timezone, trial_ends_at: c.trial_ends_at, lang: c.lang || 'pt', currency: c.currency || 'BRL',
     subscription_status: c.subscription_status, current_period_end: c.current_period_end, cancel_at_period_end: c.cancel_at_period_end,
     access: clinicAccess(c), billing_enabled: stripe.enabled() || mp.enabled(),
     billing_provider: c.billing_provider || (c.stripe_subscription_id ? 'stripe' : null),
@@ -203,8 +203,11 @@ Eu, titular abaixo identificado(a), declaro estar ciente e consinto que o(a) pro
 
 Declaro que li, compreendi e concordo com os termos acima.`,
 };
+// Clínicas em inglês: termo de consentimento padrão em inglês (modelo genérico — a clínica revisa com o jurídico dela)
+const CONSENT_EN = "CONSENT TO THE PROCESSING OF PERSONAL AND HEALTH DATA\n\nI, the data subject identified below, acknowledge and consent to the clinician/clinic identified in this document, acting as data controller, processing my personal data and health-related data on the following terms:\n\n1. PURPOSE: the data will be used solely for physiotherapy assessment, preparing and delivering the treatment plan, recording clinical progress in my clinical record, scheduling appointments, contacting me, issuing receipts and meeting legal, regulatory and tax obligations.\n2. DATA PROCESSED: identification and contact details, health data (history, assessment, diagnosis, progress notes) and financial data relating to payments for appointments.\n3. SHARING: the data will not be shared with third parties except where required by law or court order, or with my express authorisation. The clinical record system is hosted by a contracted provider (processor) that processes the data only to provide the service.\n4. STORAGE AND SECURITY: the data will be stored in a system with individual access control, encryption of clinical records, backups and a change log. Clinical records will be kept for the minimum period required by professional regulations and applicable law.\n5. MY RIGHTS: I may at any time request confirmation that my data is being processed, access, rectification, portability, information about sharing, and withdrawal of this consent, subject to the legal requirements for retaining clinical records.\n6. WITHDRAWAL: withdrawing consent does not affect the lawfulness of processing carried out before the withdrawal or the mandatory retention of clinical records.\n\nI declare that I have read, understood and agree to the terms above.";
 async function getSettings() {
   const out = { ...DEFAULT_SETTINGS };
+  if (als.getStore()?.clinic?.lang === 'en') out.consent_text = CONSENT_EN;
   for (const r of await q.all("SELECT key, value FROM settings WHERE key NOT LIKE 'tour_done_u%'")) out[r.key] = r.value;
   const c = als.getStore()?.clinic;
   if (c) out.timezone = c.timezone;
@@ -241,7 +244,10 @@ route('POST', '/api/signup', async (ctx) => {
   await ensureCore();
   if ((await sql.unsafe('SELECT 1 FROM saas.user_index WHERE email=$1', [email]))[0]) throw new HttpError(400, 'Já existe uma conta com este e-mail. Use "Entrar".');
   await failRate(rateKey, 5, 60); // no máximo 5 contas por hora por IP
-  const clinic = await createClinic({ name: clinicName, ownerEmail: email, trialDays: trialDays() });
+  // idioma da conta: o das telas no cadastro. Fora do português, moeda em dólar e o fuso do navegador
+  const lang = b.lang === 'en' ? 'en' : 'pt';
+  const timezone = lang === 'pt' ? (TIMEZONES[b.timezone] ? b.timezone : 'America/Sao_Paulo') : (validTimezone(b.timezone) ? b.timezone : 'UTC');
+  const clinic = await createClinic({ name: clinicName, ownerEmail: email, trialDays: trialDays(), lang, currency: lang === 'pt' ? 'BRL' : 'USD', timezone });
   try {
     await withClinic(clinic, async () => {
       await setSetting('clinic_name', clinicName);
@@ -466,7 +472,8 @@ route('PUT', '/api/me/marketing', async (ctx) => {
 }, { always: true });
 // Dados públicos do plano para a landing page (valores configurados no /admin)
 route('GET', '/api/public/plan', async () => {
-  return { trial_days: trialDays(), price: mp.price() || null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null, ga_measurement_id: config.get('GA_MEASUREMENT_ID') || null, gtm_container_id: config.get('GTM_CONTAINER_ID') || null };
+  const usd = String(config.get('PRICE_USD') || '').replace(',', '.');
+  return { trial_days: trialDays(), price: mp.price() || null, price_usd: usd && Number(usd) > 0 ? Number(usd) : null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null, ga_measurement_id: config.get('GA_MEASUREMENT_ID') || null, gtm_container_id: config.get('GTM_CONTAINER_ID') || null };
 }, { public: true });
 // Link de descadastro incluído nos e-mails de marketing (sem login; o token é uma assinatura do e-mail)
 route('GET', '/api/unsubscribe', async (ctx) => {
@@ -580,15 +587,35 @@ route('PUT', '/api/settings', async (ctx) => {
     await setSetting('consent_version', v.toFixed(1));
   }
   if (ctx.body.timezone !== undefined && ctx.body.timezone !== ctx.clinic.timezone) {
-    const tz = oneOf(ctx.body.timezone, Object.keys(TIMEZONES), 'Fuso horário', ctx.clinic.timezone);
+    const tz = (ctx.clinic.lang || 'pt') === 'pt' && !ctx.body.clinic_lang ? oneOf(ctx.body.timezone, Object.keys(TIMEZONES), 'Fuso horário', ctx.clinic.timezone)
+      : validTimezone(ctx.body.timezone) ? ctx.body.timezone : (() => { throw new HttpError(400, 'Fuso horário inválido'); })();
     await q.run('UPDATE saas.clinics SET timezone=? WHERE id=?', tz, ctx.clinic.id);
     als.getStore().clinic = { ...ctx.clinic, timezone: tz };
+  }
+  if (ctx.body.clinic_lang !== undefined || ctx.body.currency !== undefined) {
+    const lang = oneOf(ctx.body.clinic_lang ?? ctx.clinic.lang ?? 'pt', ['pt', 'en'], 'Idioma', 'pt');
+    const currency = oneOf(ctx.body.currency ?? ctx.clinic.currency ?? 'BRL', CURRENCIES, 'Moeda', 'BRL');
+    if (lang !== ctx.clinic.lang || currency !== ctx.clinic.currency) {
+      await q.run('UPDATE saas.clinics SET lang=?, currency=? WHERE id=?', lang, currency, ctx.clinic.id);
+      als.getStore().clinic = { ...als.getStore().clinic, lang, currency };
+    }
   }
   if (ctx.body.clinic_name) await q.run('UPDATE saas.clinics SET name=? WHERE id=?', str(ctx.body.clinic_name, 160), ctx.clinic.id);
   await audit(ctx, 'alterou', 'settings', null);
   return getSettings();
 });
-route('GET', '/api/timezones', () => TIMEZONES);
+const CURRENCIES = ['BRL', 'USD', 'EUR', 'GBP', 'PLN', 'CAD', 'AUD'];
+// Brasil: a lista com os nomes dos estados. Fora dele: todos os fusos, com a diferença para o UTC
+route('GET', '/api/timezones', (ctx) => {
+  if ((ctx.clinic.lang || 'pt') === 'pt') return TIMEZONES;
+  const now = new Date(); const out = {};
+  for (const tz of WORLD_TIMEZONES) {
+    let off = ''; try { off = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value || ''; } catch { /* ignora */ }
+    out[tz] = `${tz.replace(/_/g, ' ')}${off ? ` (${off})` : ''}`;
+  }
+  if (!out[ctx.clinic.timezone]) out[ctx.clinic.timezone] = ctx.clinic.timezone;
+  return out;
+});
 
 // ====================== Dashboard ======================
 route('GET', '/api/dashboard', async (ctx) => {
@@ -1861,9 +1888,13 @@ route('POST', '/api/billing/checkout', async (ctx) => {
     customer = cus.id;
     await q.run('UPDATE saas.clinics SET stripe_customer_id=? WHERE id=?', customer, c.id);
   }
+  // clínicas fora do Brasil pagam o preço em dólar (outro price_ no Stripe)
+  const foreign = (c.currency || 'BRL') !== 'BRL';
+  const price = foreign ? config.get('STRIPE_PRICE_ID_USD') : stripe.priceId();
+  if (!price) throw new HttpError(503, 'A assinatura em dólar ainda não foi configurada. Fale com o suporte da Fision.');
   const session = await stripe.request('POST', '/v1/checkout/sessions', {
-    mode: 'subscription', customer, client_reference_id: String(c.id), locale: 'pt-BR',
-    'line_items[0][price]': stripe.priceId(), 'line_items[0][quantity]': '1',
+    mode: 'subscription', customer, client_reference_id: String(c.id), locale: (c.lang || 'pt') === 'pt' ? 'pt-BR' : 'en',
+    'line_items[0][price]': price, 'line_items[0][quantity]': '1',
     'subscription_data[metadata][clinic_id]': String(c.id), 'metadata[clinic_id]': String(c.id),
     allow_promotion_codes: 'true',
     success_url: `${APP_URL}/app#/configuracoes/assinatura?status=ok`,
@@ -2758,7 +2789,13 @@ async function handler(req, res) {
     }
     let out;
     if (opts.public) {
-      out = await als.run({}, () => m.route.handler(ctx));
+      const store = { publicReq: true };
+      out = await als.run(store, () => m.route.handler(ctx));
+      // páginas do paciente seguem o idioma e a moeda da clínica
+      const pc = store.publicClinic;
+      if (pc && out && typeof out === 'object' && !Array.isArray(out) && !Buffer.isBuffer(out) && !out.__html && out.lang === undefined) {
+        out = { ...out, lang: pc.lang || 'pt', currency: pc.currency || 'BRL' };
+      }
     } else {
       const token = parseCookies(req).fisio_sid;
       if (!token) throw new HttpError(401, 'Sessão expirada. Faça login novamente.');

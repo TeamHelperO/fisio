@@ -7,6 +7,8 @@ const { sql, sealPlatform, openPlatform, ensureCore } = require('./core');
 const FIELDS = {
   STRIPE_SECRET_KEY: { group: 'Stripe', label: 'Chave secreta (sk_live_… ou sk_test_…)', secret: true, pattern: /^(sk|rk)_(live|test)_[A-Za-z0-9]+$/ },
   STRIPE_PRICE_ID: { group: 'Stripe', label: 'ID do preço da assinatura (price_…)', pattern: /^price_[A-Za-z0-9]+$/ },
+  STRIPE_PRICE_ID_USD: { group: 'Stripe', label: 'ID do preço em dólar, para clínicas fora do Brasil (price_…)', pattern: /^price_[A-Za-z0-9]+$/ },
+  PRICE_USD: { group: 'Stripe', label: 'Valor mensal em dólar mostrado no site em inglês (ex.: 29,90)', pattern: /^\d{1,5}([.,]\d{1,2})?$/ },
   STRIPE_WEBHOOK_SECRET: { group: 'Stripe', label: 'Segredo do webhook (whsec_…)', secret: true, pattern: /^whsec_[A-Za-z0-9]+$/ },
   MP_ACCESS_TOKEN: { group: 'Mercado Pago', label: 'Access Token (APP_USR-… ou TEST-…)', secret: true, pattern: /^(APP_USR|TEST)-[A-Za-z0-9-]{10,}$/ },
   MP_PRICE: { group: 'Mercado Pago', label: 'Valor da assinatura mensal em R$ (ex.: 79,90)', pattern: /^\d{1,5}([.,]\d{1,2})?$/ },

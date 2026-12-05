@@ -1,7 +1,7 @@
 // Chat de suporte: bolinha "Suporte" no canto inferior direito do sistema.
 // A pessoa escolhe o assunto, escreve a primeira mensagem e conversa com a equipe da Fision (respondida pelo /admin).
 // Sem WebSocket: com a conversa aberta, novidades a cada 5 s; fechada, só o aviso de resposta a cada 60 s.
-import { h, icon, toast } from './ui.js';
+import { tr, h, icon, toast } from './ui.js';
 import { get, post } from './api.js';
 
 const CHAT_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>';
@@ -45,7 +45,7 @@ export function mountSupport() {
   back.onclick = () => showList();
 
   async function showList() {
-    stopChat(); view = 'list'; ticket = null; back.hidden = true; title.textContent = 'Suporte Fision';
+    stopChat(); view = 'list'; ticket = null; back.hidden = true; title.textContent = tr('Suporte Fision');
     body.replaceChildren(h('div', { class: 'sup-empty' }, 'Carregando…'));
     let list = [];
     try { list = await get('/support/tickets'); } catch (e) { body.replaceChildren(h('div', { class: 'sup-empty' }, e.message)); return; }
@@ -61,7 +61,7 @@ export function mountSupport() {
   }
 
   async function showNew() {
-    stopChat(); view = 'new'; back.hidden = false; title.textContent = 'Nova conversa';
+    stopChat(); view = 'new'; back.hidden = false; title.textContent = tr('Nova conversa');
     if (!subjects) { try { subjects = await get('/support/subjects'); } catch { subjects = ['Outro assunto']; } }
     const subject = h('select', { class: 'input', required: true }, h('option', { value: '' }, 'Escolha o assunto…'), subjects.map((s) => h('option', { value: s }, s)));
     const msg = h('textarea', { class: 'input', rows: 5, maxlength: 4000, placeholder: 'Conte o que está acontecendo ou qual é a sua dúvida.' });
@@ -99,7 +99,7 @@ export function mountSupport() {
       sendBtn.disabled = false; input.focus();
     } }, input, sendBtn);
     body.replaceChildren(status, list, form);
-    const paintStatus = (t) => { ticket = t; title.textContent = t.subject; status.className = `sup-status ${t.status}`; status.textContent = t.status === 'resolvido' ? 'Conversa resolvida. Se precisar, é só escrever de novo.' : ST[t.status]; };
+    const paintStatus = (t) => { ticket = t; title.textContent = t.subject; status.className = `sup-status ${t.status}`; status.textContent = tr(t.status === 'resolvido' ? 'Conversa resolvida. Se precisar, é só escrever de novo.' : ST[t.status]); };
     const add = (msgs) => {
       const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
       for (const m of msgs) {

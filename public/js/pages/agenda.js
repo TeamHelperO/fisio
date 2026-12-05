@@ -1,6 +1,6 @@
-import { h, icon, toast, buildForm, badge, fmtDate, fmtTime, empty, LABELS, confirmDialog, modal, today, ymd, pad, WEEKDAYS, MONTHS, money } from '../ui.js';
+import { tr, h, icon, toast, buildForm, badge, fmtDate, fmtTime, empty, LABELS, confirmDialog, modal, today, ymd, pad, WEEKDAYS, MONTHS, money } from '../ui.js';
 import { get, post, put, del, qs } from '../api.js';
-import { state, go, isClinical } from '../state.js';
+import { state, go, isClinical, isBR } from '../state.js';
 import { recvStatus, payLinkModal } from './paylink.js';
 
 const START_H = 7; const END_H = 21; const HOUR_PX = 56;
@@ -48,11 +48,11 @@ export async function appointmentModal(appt = {}, onSaved = () => {}) {
   const price = () => Number(form.inputs.price.value) || 0;
   const payOpts = paid > 0
     ? [['depois', 'Restante será pago no atendimento'], ['sinal', 'Recebeu mais uma parte agora'], ['pago', 'Pagou o restante agora'],
-      ...(recv.connected ? [['link_sinal', 'Enviar link de pagamento (Pix) — uma parte'], ['link_total', 'Enviar link de pagamento (Pix) — restante']] : [])]
+      ...(recv.connected && isBR() ? [['link_sinal', 'Enviar link de pagamento (Pix) — uma parte'], ['link_total', 'Enviar link de pagamento (Pix) — restante']] : [])]
     : [['depois', 'Vai pagar no dia do atendimento'], ['sinal', 'Recebeu uma parte agora (sinal)'], ['pago', 'Já pagou o valor total'],
-      ...(recv.connected ? [['link_sinal', 'Enviar link de pagamento (Pix) — uma parte (sinal)'], ['link_total', 'Enviar link de pagamento (Pix) — valor total']] : [])];
+      ...(recv.connected && isBR() ? [['link_sinal', 'Enviar link de pagamento (Pix) — uma parte (sinal)'], ['link_total', 'Enviar link de pagamento (Pix) — valor total']] : [])];
   const paySel = h('select', { class: 'input', name: 'payment' }, payOpts.map(([v, l]) => h('option', { value: v }, l)));
-  const methodSel = h('select', { class: 'input', name: 'payment_method' }, h('option', { value: '' }, 'Selecione…'), Object.entries(LABELS.method).map(([v, l]) => h('option', { value: v }, l)));
+  const methodSel = h('select', { class: 'input', name: 'payment_method' }, h('option', { value: '' }, 'Selecione…'), Object.entries(LABELS.method).filter(([k]) => k !== 'pix' || isBR()).map(([v, l]) => h('option', { value: v }, l)));
   const payInfo = h('small', { class: 'help' });
   const amountInput = h('input', { class: 'input', type: 'number', name: 'payment_amount', min: '0.01', step: '0.01', placeholder: 'Ex.: 50,00' });
   const amountLabel = h('span', null, 'Valor recebido (R$)');
@@ -65,11 +65,11 @@ export async function appointmentModal(appt = {}, onSaved = () => {}) {
     amountField.style.display = ['sinal', 'link_sinal'].includes(v) ? '' : 'none';
     amountLabel.replaceChildren(v === 'link_sinal' ? 'Valor do link (R$)' : 'Valor recebido (R$)', h('b', { class: 'req' }, ' *'));
     const part = Number(amountInput.value) || 0; const left = Math.max(0, pr - paid);
-    payInfo.textContent = v === 'depois' ? (paid > 0 ? 'O restante vira cobrança ao marcar como "Realizado".' : 'A cobrança é gerada ao marcar como "Realizado".')
+    payInfo.textContent = tr(v === 'depois' ? (paid > 0 ? 'O restante vira cobrança ao marcar como "Realizado".' : 'A cobrança é gerada ao marcar como "Realizado".')
       : v === 'sinal' ? (part > 0 ? `Registra agora ${money(Math.min(part, left))} pago, com recibo. ${part < left ? `O restante (${money(left - part)}) é cobrado no atendimento.` : 'Nada fica para cobrar depois.'}` : 'Informe quanto o paciente pagou agora. O restante é cobrado no atendimento.')
       : v === 'pago' ? `Registra agora ${money(Math.max(0, pr - paid))} pago, com recibo. Nada fica para cobrar depois.`
       : v === 'link_sinal' && !(part > 0) ? 'Informe o valor do link. O restante é cobrado no atendimento.'
-      : `Gera um link de ${money(v === 'link_sinal' ? Math.min(part, left) : left)} para o paciente pagar com Pix ou cartão. Quando ele pagar, fica registrado sozinho, com recibo.`;
+      : `Gera um link de ${money(v === 'link_sinal' ? Math.min(part, left) : left)} para o paciente pagar com Pix ou cartão. Quando ele pagar, fica registrado sozinho, com recibo.`);
     if (isNew && Number(form.inputs.repeat_weeks?.value) > 1 && v !== 'depois') payInfo.textContent += ' Vale só para o primeiro atendimento da série.';
   };
   paySel.addEventListener('change', updPay); amountInput.addEventListener('input', updPay); form.inputs.price.addEventListener('input', updPay); form.inputs.repeat_weeks?.addEventListener('change', updPay);
@@ -151,8 +151,8 @@ export async function agendaPage(view) {
       box.replaceChildren(monthView(s, appts));
     } else {
       const days = mode === 'day' ? [s] : Array.from({ length: 7 }, (_, i) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + i));
-      title.textContent = mode === 'day' ? `${WEEKDAYS[s.getDay()]}, ${s.getDate()} de ${MONTHS[s.getMonth()].toLowerCase()} de ${s.getFullYear()}`
-        : `${days[0].getDate()} ${MONTHS[days[0].getMonth()].slice(0, 3).toLowerCase()} – ${days[6].getDate()} ${MONTHS[days[6].getMonth()].slice(0, 3).toLowerCase()} ${days[6].getFullYear()}`;
+      title.textContent = tr(mode === 'day' ? `${WEEKDAYS[s.getDay()]}, ${s.getDate()} de ${MONTHS[s.getMonth()].toLowerCase()} de ${s.getFullYear()}`
+        : `${days[0].getDate()} ${MONTHS[days[0].getMonth()].slice(0, 3).toLowerCase()} – ${days[6].getDate()} ${MONTHS[days[6].getMonth()].slice(0, 3).toLowerCase()} ${days[6].getFullYear()}`);
       box.replaceChildren(weekView(days, appts));
       const scroller = box.querySelector('.week-scroll'); if (scroller) scroller.scrollTop = HOUR_PX * 1;
     }

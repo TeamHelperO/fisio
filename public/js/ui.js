@@ -1,10 +1,15 @@
 // Utilitários de interface (DOM, formatação, modais, toasts, formulários)
+import { tr, LANG, LOCALE, CURRENCY, LANGS, onLang, rememberLang } from './i18n.js';
+export { tr, t, LANG } from './i18n.js';
 
+// atributos de texto que aparecem para a pessoa (traduzidos junto com o conteúdo)
+const TEXT_ATTRS = new Set(['placeholder', 'title', 'aria-label', 'alt', 'label', 'textContent']);
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   if (attrs) {
-    for (const [k, v] of Object.entries(attrs)) {
+    for (let [k, v] of Object.entries(attrs)) {
       if (v === null || v === undefined || v === false) continue;
+      if (TEXT_ATTRS.has(k) && typeof v === 'string') v = tr(v);
       if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
       else if (k === 'class') el.className = v;
       else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
@@ -20,10 +25,17 @@ function append(el, children) {
   for (const c of children) {
     if (c === null || c === undefined || c === false) continue;
     if (Array.isArray(c)) append(el, c);
-    else el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    else el.append(c instanceof Node ? c : document.createTextNode(tr(String(c))));
   }
 }
 export const $ = (sel, root = document) => root.querySelector(sel);
+
+// Seletor de idioma (telas de entrada e Minha conta): guarda a escolha neste navegador e recarrega
+export function langPicker(cls = 'lang-pick') {
+  const sel = h('select', { class: `input ${cls}`, 'aria-label': 'Idioma' }, Object.entries(LANGS).map(([k, v]) => h('option', { value: k, selected: k === LANG }, v)));
+  sel.addEventListener('change', () => { rememberLang(sel.value); location.reload(); });
+  return sel;
+}
 
 // Logo da Fision: símbolo + "fision." (+ linha de apoio opcional)
 export function brandLogo(sub = 'Gestão para fisioterapeutas', { size = 30 } = {}) {
@@ -81,10 +93,15 @@ export function icon(name, size = 18) {
 export const pad = (n) => String(n).padStart(2, '0');
 export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const today = () => ymd(new Date());
-export const fmtDate = (s) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
+// datas: dd/mm/aaaa (no inglês dos EUA, mm/dd/aaaa)
+export const fmtDate = (s) => {
+  if (!s) return '—';
+  const [y, m, d] = s.slice(0, 10).split('-');
+  return LOCALE === 'en-US' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`;
+};
 export const fmtDT = (s) => (s ? `${fmtDate(s)} ${s.slice(11, 16)}` : '—');
 export const fmtTime = (s) => (s ? s.slice(11, 16) : '');
-export const money = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const money = (v) => Number(v || 0).toLocaleString(LOCALE, { style: 'currency', currency: CURRENCY });
 export function age(birth) {
   if (!birth) return null; const b = new Date(birth + 'T12:00'); const n = new Date();
   let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a;
@@ -101,6 +118,14 @@ export const LABELS = {
   plano: { ativo: 'Ativo', concluido: 'Concluído', substituido: 'Substituído' },
   record: { anamnese: 'Anamnese', avaliacao: 'Avaliação', plano: 'Plano de tratamento', evolucao: 'Evolução' },
 };
+// listas fixas acompanham o idioma (o original em português fica guardado para voltar)
+const ORIG = { WEEKDAYS: [...WEEKDAYS], MONTHS: [...MONTHS], LABELS: JSON.parse(JSON.stringify(LABELS)) };
+function localizeConsts() {
+  ORIG.WEEKDAYS.forEach((w, i) => { WEEKDAYS[i] = tr(w); });
+  ORIG.MONTHS.forEach((w, i) => { MONTHS[i] = tr(w); });
+  for (const [g, o] of Object.entries(ORIG.LABELS)) for (const [k, v] of Object.entries(o)) LABELS[g][k] = tr(v);
+}
+localizeConsts(); onLang(localizeConsts);
 const BADGE_TONE = {
   em_tratamento: 'blue', avaliacao: 'amber', finalizado: 'green', inativo: 'gray',
   agendado: 'blue', confirmado: 'teal', realizado: 'green', falta: 'red', cancelado: 'gray',

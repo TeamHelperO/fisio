@@ -1,7 +1,8 @@
 // Portal do paciente. /paciente (entrar com e-mail e senha), /paciente/<código> (link pessoal),
 // /paciente/cadastro/<código da clínica> (cadastro) e /paciente/senha/<código> (criar senha).
 // Consultas, pagamentos, documentos, exercícios e diário de dor.
-import { h, icon, toast, modal, brandMark } from './ui.js';
+import { tr, h, icon, toast, modal, brandMark, money } from './ui.js';
+import { LANG, setLang, longDate } from './i18n.js';
 
 const root = document.getElementById('root');
 const show = (...els) => root.replaceChildren(...els.flat().filter(Boolean));
@@ -10,6 +11,7 @@ let token = parts[1] || '';
 const pub = async (path, body) => {
   const res = await fetch(`/api/public/${path}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fisio' }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
+  if (data && data.lang) await setLang(data.lang, { currency: data.currency }); // página do paciente: idioma da clínica
   if (!res.ok) throw Object.assign(new Error(data.error || 'Não foi possível concluir. Tente novamente.'), { status: res.status });
   return data;
 };
@@ -19,13 +21,14 @@ const api = async (path = '', body) => {
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fisio' }, body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (data && data.lang) await setLang(data.lang, { currency: data.currency }); // página do paciente: idioma da clínica
   if (!res.ok) throw Object.assign(new Error(data.error || 'Não foi possível carregar. Tente novamente.'), { status: res.status });
   return data;
 };
 const WD = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const MO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const dayLabel = (d) => { const x = new Date(`${d.slice(0, 10)}T12:00`); return `${WD[x.getDay()]}, ${x.getDate()} de ${MO[x.getMonth()]}`; };
+const brl = (v) => money(v);
+const dayLabel = (d) => { if (LANG !== 'pt') return longDate(d, { month: 'short' }); const x = new Date(`${d.slice(0, 10)}T12:00`); return `${WD[x.getDay()]}, ${x.getDate()} de ${MO[x.getMonth()]}`; };
 const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const onlyDigits = (s) => String(s || '').replace(/\D/g, '');
 const section = (title, ic, ...body) => h('section', { class: 'bk-card' }, h('h2', null, icon(ic, 17), title), ...body);
@@ -40,7 +43,7 @@ async function pixModal(c, onPaid) {
   const left = h('small', { class: 'pt-sub' });
   const code = h('textarea', { class: 'input pt-pix-code', readOnly: true, rows: 3, onfocus: (e) => e.target.select() }); code.value = pix.code;
   const copy = h('button', { class: 'btn primary', style: { width: '100%' }, onclick: async () => {
-    try { await navigator.clipboard.writeText(pix.code); copy.textContent = 'Código copiado!'; setTimeout(() => { copy.textContent = 'Copiar código Pix'; }, 2500); }
+    try { await navigator.clipboard.writeText(pix.code); copy.textContent = tr('Código copiado!'); setTimeout(() => { copy.textContent = tr('Copiar código Pix'); }, 2500); }
     catch { code.focus(); code.select(); toast('Selecione e copie o código acima', 'error'); }
   } }, 'Copiar código Pix');
   const body = h('div', { class: 'stack pt-pix' },
@@ -56,7 +59,7 @@ async function pixModal(c, onPaid) {
     if (stop) return;
     const ms = exp - Date.now();
     if (ms <= 0) { status.replaceChildren('Este código Pix venceu. Feche e gere um novo.'); status.classList.add('off'); return; }
-    left.textContent = `O código vale por mais ${Math.floor(ms / 60000)} min ${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')} s.`;
+    left.textContent = tr(`O código vale por mais ${Math.floor(ms / 60000)} min ${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')} s.`);
     try {
       const r = await api(`/pix/${c.id}`);
       if (r.status === 'pago') {
@@ -137,7 +140,7 @@ async function passwordScreen(code) {
 async function signupScreen(code) {
   let info;
   try { info = await pub(`portal-signup/${encodeURIComponent(code)}`); } catch (e) { return fail(e.message); }
-  document.title = `Cadastro — ${info.clinic}`;
+  document.title = tr(`Cadastro — ${info.clinic}`);
   const inp = (attrs) => h('input', { class: 'input', ...attrs });
   const f = { name: inp({ autocomplete: 'name', required: true, maxLength: 160 }), birth_date: inp({ type: 'date' }), cpf: inp({ inputmode: 'numeric', maxLength: 14, placeholder: 'opcional' }),
     phone: inp({ type: 'tel', autocomplete: 'tel', required: true, placeholder: '(11) 99999-9999' }), email: inp({ type: 'email', autocomplete: 'email', required: true }) };
@@ -154,7 +157,7 @@ async function signupScreen(code) {
         done('Cadastro recebido!', `Enviamos um e-mail para ${r.email} com o link para criar sua senha do portal. Confira também a caixa de spam.`);
       } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
     } },
-    field('Nome completo', f.name), field('Data de nascimento', f.birth_date), field('CPF', f.cpf), field('Telefone / WhatsApp', f.phone), field('E-mail', f.email, 'Você vai receber neste e-mail o link para criar sua senha.'),
+    field('Nome completo', f.name), field('Data de nascimento', f.birth_date), LANG === 'pt' ? field('CPF', f.cpf) : null, field('Telefone / WhatsApp', f.phone), field('E-mail', f.email, 'Você vai receber neste e-mail o link para criar sua senha.'),
     h('div', { class: 'bk-hp', 'aria-hidden': 'true' }, hp),
     h('details', { class: 'pt-details' }, h('summary', null, `Ler o termo de consentimento (LGPD, v${info.consent_version})`),
       h('div', { style: { whiteSpace: 'pre-line', fontSize: '13px', maxHeight: '260px', overflow: 'auto', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px' } }, info.consent_text)),
@@ -168,7 +171,7 @@ async function main() {
   if (!token || token === 'entrar') token = 'eu';
   let d;
   try { d = await api(); } catch (e) { return token === 'eu' && e.status === 401 ? loginScreen() : fail(e.message); }
-  document.title = `${d.clinic.name} — Meu acompanhamento`;
+  document.title = tr(`${d.clinic.name} — Meu acompanhamento`);
   const reload = () => main();
   const phone = onlyDigits(d.clinic.phone);
   const wa = (msg) => (phone.length >= 10 ? `https://wa.me/${phone.length <= 11 ? '55' + phone : phone}?text=${encodeURIComponent(msg)}` : null);

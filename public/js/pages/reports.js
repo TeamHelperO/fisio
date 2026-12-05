@@ -1,6 +1,6 @@
 import { h, icon, toast, today, debounce, age, badge } from '../ui.js';
 import { get, qs } from '../api.js';
-import { openPrint, isClinical, go } from '../state.js';
+import { openPrint, isClinical, go, isBR } from '../state.js';
 
 const PATIENT_DOCS = [
   ['anamnese', 'Ficha de anamnese', 'clipboard', true],
@@ -31,7 +31,7 @@ export async function reportsPage(view) {
       renderDocs();
     } }, h('div', { class: 'grow' }, h('b', null, p.name), h('div', { class: 'muted', style: { fontSize: '12px' } }, p.cpf || '')))));
   };
-  const input = h('input', { class: 'input', placeholder: 'Buscar paciente por nome ou CPF…', oninput: debounce((e) => search(e.target.value.trim())) });
+  const input = h('input', { class: 'input', placeholder: isBR() ? 'Buscar paciente por nome ou CPF…' : 'Buscar paciente…', oninput: debounce((e) => search(e.target.value.trim())) });
   renderDocs();
 
   const y = new Date().getFullYear();
@@ -51,7 +51,7 @@ export async function reportsPage(view) {
             h('div', { class: 'row' },
               h('button', { class: 'btn', onclick: () => openPrint('receitas', { from: from.value, to: to.value }) }, icon('printer', 16), 'Relatório de receitas'),
               h('button', { class: 'btn', onclick: () => openPrint('atendimentos', { from: from.value, to: to.value }) }, icon('printer', 16), 'Relatório de atendimentos')))),
-        isClinical() ? h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Carnê-Leão')),
+        isClinical() && isBR() ? h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Carnê-Leão')),
           h('div', { class: 'card-body stack' },
             h('p', { class: 'muted', style: { margin: 0 } }, 'Consolidação anual das receitas recebidas, para conferência e lançamento no Carnê-Leão. Não calcula imposto.'),
             h('div', { class: 'row' }, h('span', null, 'Ano:'), year, h('button', { class: 'btn', onclick: () => openPrint('carneleao', { year: year.value }) }, icon('printer', 16), 'Gerar PDF'),

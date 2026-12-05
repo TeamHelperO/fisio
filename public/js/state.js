@@ -1,8 +1,12 @@
 // Estado global da sessão e navegação
+import { tr } from './i18n.js';
+import { LANG } from './i18n.js';
 export const state = { user: null, settings: {}, professionals: [], clinic: null };
 export const DEMO = !!window.FISIO_DEMO;
 export const isClinical = () => ['admin', 'fisio'].includes(state.user?.role);
 export const isAdmin = () => state.user?.role === 'admin';
+// Clínica do Brasil: Pix, Mercado Pago, CPF, Carnê-Leão, indicação paga no Pix e WhatsApp da Fision só aparecem para ela
+export const isBR = () => (state.clinic ? (state.clinic.lang || 'pt') === 'pt' : LANG === 'pt');
 
 // Navegação: na versão instalada usa o #hash da URL; na demonstração, rota em memória
 let memRoute = '';
@@ -30,10 +34,10 @@ export function openPrint(doc, params = {}) {
   const esc = (e) => { if (e.key === 'Escape') close(); };
   const wrap = document.createElement('div'); wrap.className = 'doc-viewer';
   const bar = document.createElement('div'); bar.className = 'doc-viewer-bar';
-  const label = document.createElement('span'); label.textContent = 'Pré-visualização do documento — na versão instalada ele é salvo em PDF.';
-  const btn = document.createElement('button'); btn.className = 'btn sm'; btn.type = 'button'; btn.textContent = 'Fechar'; btn.onclick = close;
+  const label = document.createElement('span'); label.textContent = tr('Pré-visualização do documento — na versão instalada ele é salvo em PDF.');
+  const btn = document.createElement('button'); btn.className = 'btn sm'; btn.type = 'button'; btn.textContent = tr('Fechar'); btn.onclick = close;
   bar.append(label, btn);
-  const frame = document.createElement('iframe'); frame.src = 'print.html?' + s.toString(); frame.title = 'Documento';
+  const frame = document.createElement('iframe'); frame.src = 'print.html?' + s.toString(); frame.title = tr('Documento');
   wrap.append(bar, frame); document.body.append(wrap);
   document.addEventListener('keydown', esc);
 }

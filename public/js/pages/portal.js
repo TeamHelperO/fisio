@@ -1,10 +1,11 @@
 // Portal do paciente (lado da clínica): gerar/compartilhar o link pessoal e ver o diário de dor
 import { h, icon, toast, modal, confirmDialog, fmtDate } from '../ui.js';
+import { LOCALE } from '../i18n.js';
 import { get, post } from '../api.js';
 import { lineChart } from '../charts.js';
 
 const onlyDigits = (s) => String(s || '').replace(/\D/g, '');
-const fmtTs = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const fmtTs = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
 export async function portalModal(p) {
   const [st, acc] = await Promise.all([get(`/patients/${p.id}/portal`), get(`/patients/${p.id}/account`)]);

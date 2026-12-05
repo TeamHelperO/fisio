@@ -18,6 +18,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     var $ = function (s) { return document.querySelector(s); };
     var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+    var EN = /^en/.test(document.documentElement.lang); // página em inglês (/en)
     var lp = document.body.getAttribute('data-lp') || 'lp-principal';
     var pixel = function (name, params) { if (window.fisionPixel) window.fisionPixel.track(name, params); };
 
@@ -100,7 +101,7 @@
           for (var i = 0; i < msgs.length; i++) {
             var m = msgs[i];
             if (m.classList.contains('in')) {
-              chat.insertBefore(typing, m); setStatus('digitando…');
+              chat.insertBefore(typing, m); setStatus(EN ? 'typing…' : 'digitando…');
               await wait(Math.min(2200, 700 + m.textContent.length * 12));
               typing.remove(); setStatus(online);
             } else await wait(1300); // o paciente lê e responde
@@ -123,13 +124,24 @@
     var setText = function (sel, txt) { $$(sel).forEach(function (el) { el.textContent = txt; }); };
     fetch('/api/public/plan').then(function (r) { return r.json(); }).then(function (p) {
       var days = Number(p.trial_days) || 0;
-      if (days) {
+      if (days && EN) {
+        setText('.js-trial-label', '— ' + days + ' days');
+        setText('.js-trial-text', days + '-day free trial with every feature included, no credit card.');
+        setText('.js-trial-days-text', 'for ' + days + ' days ');
+        setText('.js-trial-days', String(days));
+      } else if (days) {
         setText('.js-trial-label', '— ' + days + ' dias');
         setText('.js-trial-text', days + ' dias de teste grátis com tudo liberado, sem cartão de crédito.');
         setText('.js-trial-days-text', 'por ' + days + ' dias ');
         setText('.js-trial-days', String(days));
       }
-      if (p.price) {
+      // página em inglês (/en): preço em dólar configurado no /admin (PRICE_USD)
+      if (EN) {
+        if (p.price_usd) {
+          setText('.js-price', Number(p.price_usd).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+          setText('.js-price-per', '/month');
+        }
+      } else if (p.price) {
         var brl = function (v) { return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
         setText('.js-price', brl(p.price));
         setText('.js-price-per', '/mês');

@@ -8,7 +8,9 @@ const { sendTemplate } = require('./notify');
 
 module.exports = function lifecycle({ clinicAccess, APP_URL }) {
   const day = 86400e3;
-  const fmtDate = (d, tz) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: tz || 'America/Sao_Paulo' }) : '—');
+  // clínicas em inglês: datas e valores no formato delas (dd/mm/aaaa no en-GB; moeda da clínica)
+  const loc = (c) => (c && c.lang === 'en' ? 'en-GB' : 'pt-BR');
+  const fmtDate = (d, tz, c) => (d ? new Date(d).toLocaleDateString(loc(c), { timeZone: tz || 'America/Sao_Paulo' }) : '—');
   const ymd = (d) => new Date(d).toISOString().slice(0, 10);
   const PAID = ['active', 'trialing', 'past_due'];
 
@@ -34,7 +36,7 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
   // Ativação no teste grátis, retenção dos assinantes e recuperação de quem não assinou.
   // Regras: no máximo 1 e-mail da jornada por clínica a cada ~20 h; cada etapa só sai uma vez (ref);
   // a etapa é pulada se o cliente já fez a ação; quem pediu para sair das dicas não recebe.
-  const money = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const money = (v, c) => Number(v || 0).toLocaleString(loc(c), { style: 'currency', currency: (c && c.currency) || 'BRL' });
   const localYmd = (d, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
   async function usage(clinic, month) {
     return withClinic(clinic, async () => {
@@ -99,9 +101,9 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
       if (d <= 3 && firstPay && new Date(firstPay).getTime() < now - 20 * day) {
         const u = await usage(c, prev);
         const mm = u.month;
-        const nomeMes = new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5)) - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        const nomeMes = new Date(Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5)) - 1, 15)).toLocaleDateString(loc(c), { month: 'long', year: 'numeric', timeZone: 'UTC' });
         steps.push(['jornada_resumo_mensal', `j:resumo:${prev}`, mm.atendimentos + mm.pacientes_novos + mm.evolucoes > 0 || mm.recebido > 0,
-          { mes: nomeMes, atendimentos: String(mm.atendimentos), pacientes_novos: String(mm.pacientes_novos), evolucoes: String(mm.evolucoes), recebido: money(mm.recebido) }, 'relatorios']);
+          { mes: nomeMes, atendimentos: String(mm.atendimentos), pacientes_novos: String(mm.pacientes_novos), evolucoes: String(mm.evolucoes), recebido: money(mm.recebido, c) }, 'relatorios']);
       }
       if (lastSeen && now - lastSeen >= 7 * day) {
         steps.push(['jornada_inativo', `j:inativo:${ymd(lastSeen)}`, true, { dias: String(Math.floor((now - lastSeen) / day)) }, 'dashboard']);
@@ -137,15 +139,15 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
       const tz = c.timezone;
       // boas-vindas: 1 hora depois do cadastro (dá tempo do e-mail de confirmação chegar antes), só para cadastros recentes
       if (now - created >= 3600e3 && now - created < 3 * day) {
-        count('boas_vindas', await notify(c, 'boas_vindas', 'boas-vindas', { dias: String(a.trial_days_left), data_fim: fmtDate(c.trial_ends_at, tz) }, 'dashboard'));
+        count('boas_vindas', await notify(c, 'boas_vindas', 'boas-vindas', { dias: String(a.trial_days_left), data_fim: fmtDate(c.trial_ends_at, tz, c) }, 'dashboard'));
       }
       if (!paying && !c.subscription_status) {
         if (trialEnd > now) {
           const left = Math.ceil((trialEnd - now) / day);
-          if (left === 3) count('trial_3_dias', await notify(c, 'trial_3_dias', `trial3:${ymd(trialEnd)}`, { dias: '3', data_fim: fmtDate(c.trial_ends_at, tz) }, 'configuracoes/assinatura'));
-          if (left === 1) count('trial_ultimo_dia', await notify(c, 'trial_ultimo_dia', `trial1:${ymd(trialEnd)}`, { data_fim: fmtDate(c.trial_ends_at, tz) }, 'configuracoes/assinatura'));
+          if (left === 3) count('trial_3_dias', await notify(c, 'trial_3_dias', `trial3:${ymd(trialEnd)}`, { dias: '3', data_fim: fmtDate(c.trial_ends_at, tz, c) }, 'configuracoes/assinatura'));
+          if (left === 1) count('trial_ultimo_dia', await notify(c, 'trial_ultimo_dia', `trial1:${ymd(trialEnd)}`, { data_fim: fmtDate(c.trial_ends_at, tz, c) }, 'configuracoes/assinatura'));
         } else if (now - trialEnd < 3 * day) {
-          count('trial_terminou', await notify(c, 'trial_terminou', `trialfim:${ymd(trialEnd)}`, { data_fim: fmtDate(c.trial_ends_at, tz) }, 'configuracoes/assinatura'));
+          count('trial_terminou', await notify(c, 'trial_terminou', `trialfim:${ymd(trialEnd)}`, { data_fim: fmtDate(c.trial_ends_at, tz, c) }, 'configuracoes/assinatura'));
         }
       }
       try { await journey(c, a, now, count); } catch (e) { console.error('Jornada de e-mails, clínica', c.id, e.message); }
@@ -166,7 +168,7 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
       const tz = c.timezone;
       const subRef = c.stripe_subscription_id || c.mp_preapproval_id || '-';
       if (after.subscription_status === 'active' && !PAID.includes(before.subscription_status)) {
-        await notify(c, 'assinatura_confirmada', `ativa:${subRef}`, { proxima_cobranca: fmtDate(after.current_period_end, tz) }, 'dashboard');
+        await notify(c, 'assinatura_confirmada', `ativa:${subRef}`, { proxima_cobranca: fmtDate(after.current_period_end, tz, c) }, 'dashboard');
       }
       if (after.subscription_status === 'past_due' && before.subscription_status !== 'past_due') {
         await notify(c, 'pagamento_recusado', `past_due:${after.current_period_end ? ymd(after.current_period_end) : '-'}`, {}, 'configuracoes/assinatura');
@@ -174,7 +176,7 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
       const cancelled = (s) => s.subscription_status === 'canceled' || (s.cancel_at_period_end && PAID.includes(s.subscription_status));
       if (cancelled(after) && !cancelled(before)) {
         await notify(c, 'assinatura_cancelada', `cancel:${subRef}:${after.current_period_end ? ymd(after.current_period_end) : '-'}`,
-          { acesso_ate: fmtDate(after.current_period_end, tz) }, 'configuracoes/assinatura');
+          { acesso_ate: fmtDate(after.current_period_end, tz, c) }, 'configuracoes/assinatura');
       }
     } catch (e) { console.error('E-mails de assinatura:', e.message); }
   }

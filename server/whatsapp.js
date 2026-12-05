@@ -40,6 +40,28 @@ const DEFAULTS = {
   confirm_reply: 'Presença confirmada! Até {data} às {hora}. 😊',
   cancel_reply: 'Tudo bem, sua consulta de {data} às {hora} foi desmarcada. Para remarcar, é só responder esta mensagem.',
 };
+// Clínicas em inglês: os mesmos lembretes, em inglês (o paciente responde YES / NO)
+const DEFAULTS_EN = {
+  ...DEFAULTS,
+  days: {
+    0: { on: true, ask: true, text: 'Hi {paciente}! Just a reminder that you have an appointment at {clinica} today at {hora}.\nAddress: {endereco}' },
+    1: { on: false, ask: true, text: 'Hi {paciente}! Your appointment at {clinica} is tomorrow, {data}, at {hora}.' },
+    2: { on: false, ask: true, text: 'Hi {paciente}! A reminder about your appointment at {clinica} on {dia_semana}, {data}, at {hora}.' },
+  },
+  welcome: { on: true, text: 'Hi {paciente}! Welcome to {clinica}! 😊\n\nYour appointment is confirmed for {dia_semana}, {data}, at {hora}.\nAddress: {endereco}\n\nAny questions, just reply to this message.' },
+  reminders: {
+    48: { on: false, ask: true, text: 'Hi {paciente}! A reminder about your appointment at {clinica} on {dia_semana}, {data}, at {hora}.' },
+    24: { on: true, ask: true, text: 'Hi {paciente}! Your appointment at {clinica} is tomorrow, {data}, at {hora}.' },
+    3: { on: true, ask: false, text: 'Hi {paciente}! Your appointment at {clinica} is today at {hora}. Address: {endereco}' },
+    1: { on: false, ask: false, text: '{paciente}, your appointment at {clinica} starts in 1 hour, at {hora}. See you soon!' },
+  },
+  ask_text: 'Reply *YES* to confirm or *NO* to cancel.',
+  confirm_reply: 'Attendance confirmed! See you on {data} at {hora}. 😊',
+  cancel_reply: 'No problem, your appointment on {data} at {hora} has been cancelled. To reschedule, just reply to this message.',
+};
+const WEEK_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const isEn = () => als.getStore()?.clinic?.lang === 'en';
+const defaultsFor = () => (isEn() ? DEFAULTS_EN : DEFAULTS);
 const VARS = ['paciente', 'nome_completo', 'clinica', 'data', 'hora', 'dia_semana', 'profissional', 'endereco', 'telefone'];
 const WEEK = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const MAX_TEXT = 1000;
@@ -63,9 +85,12 @@ function localToMs(s, tz) {
 }
 
 // ---------- telefones ----------
-// número para envio: só dígitos, com DDI 55 quando vier no formato nacional
+// número para envio: só dígitos, com DDI 55 quando vier no formato nacional.
+// Com "+" na frente (telefone com país: "+1 (415) 555-0123", "+44 7911 123456") o DDI já vem no número.
 function waNumber(phone) {
+  const intl = String(phone || '').trim().startsWith('+');
   let d = String(phone || '').replace(/\D/g, '');
+  if (intl) return d.length >= 8 && d.length <= 15 ? d : null;
   if (d.startsWith('0')) d = d.replace(/^0+/, '');
   if (d.length === 10 || d.length === 11) d = `55${d}`;
   return d.length >= 12 && d.length <= 15 ? d : null;
@@ -97,10 +122,10 @@ function intent(text) {
   const t = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s👍👎]/gu, ' ').trim();
   if (!t) return null;
   const w = t.split(/\s+/);
-  const yes = ['sim', 's', 'confirmo', 'confirmado', 'confirmar', 'confirma', 'ok', '1', '👍', 'certo', 'combinado', 'yes'];
-  const no = ['nao', 'n', 'desmarcar', 'desmarca', 'cancelar', 'cancela', 'cancelo', '2', '👎', 'no'];
+  const yes = ['sim', 's', 'confirmo', 'confirmado', 'confirmar', 'confirma', 'ok', '1', '👍', 'certo', 'combinado', 'yes', 'y', 'yep', 'yeah', 'confirm', 'confirmed', 'sure'];
+  const no = ['nao', 'n', 'desmarcar', 'desmarca', 'cancelar', 'cancela', 'cancelo', '2', '👎', 'no', 'nope', 'cancel'];
   if (w.length > 6) return null; // mensagem longa: a clínica responde à mão
-  if (no.includes(w[0]) || /^nao\b|\b(desmarcar|cancelar)\b/.test(t)) return 'nao';
+  if (no.includes(w[0]) || /^nao\b|\b(desmarcar|cancelar|cancel)\b/.test(t)) return 'nao';
   if (yes.includes(w[0]) || /\bconfirm/.test(t)) return 'sim';
   return null;
 }
@@ -111,21 +136,22 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
   async function loadCfg() {
     const r = await q.get("SELECT value FROM settings WHERE key='whatsapp'");
     let saved = {}; try { saved = r ? JSON.parse(r.value) : {}; } catch { /* inválido */ }
-    const out = { ...DEFAULTS, ...saved, reminders: {} };
-    for (const h of OFFSETS) out.reminders[h] = { ...DEFAULTS.reminders[h], ...(saved.reminders?.[h] || {}) };
-    out.fixed = { ...DEFAULTS.fixed, ...(saved.fixed || {}) };
-    out.days = {}; for (const k of DAYS) out.days[k] = { ...DEFAULTS.days[k], ...(saved.days?.[k] || {}) };
-    out.welcome = { ...DEFAULTS.welcome, ...(saved.welcome || {}) };
+    const D = defaultsFor();
+    const out = { ...D, ...saved, reminders: {} };
+    for (const h of OFFSETS) out.reminders[h] = { ...D.reminders[h], ...(saved.reminders?.[h] || {}) };
+    out.fixed = { ...D.fixed, ...(saved.fixed || {}) };
+    out.days = {}; for (const k of DAYS) out.days[k] = { ...D.days[k], ...(saved.days?.[k] || {}) };
+    out.welcome = { ...D.welcome, ...(saved.welcome || {}) };
     return out;
   }
   async function clinicVars() {
     const s = Object.fromEntries((await q.all("SELECT key, value FROM settings WHERE key IN ('clinic_name','professional_name','address','city','phone')")).map((r) => [r.key, r.value]));
-    return { clinica: s.clinic_name || s.professional_name || 'clínica', endereco: [s.address, s.city].filter(Boolean).join(' — '), telefone: s.phone || '' };
+    return { clinica: s.clinic_name || s.professional_name || (isEn() ? 'the clinic' : 'clínica'), endereco: [s.address, s.city].filter(Boolean).join(' — '), telefone: s.phone || '' };
   }
   function apptVars(a, base) {
     const [y, m, d] = a.start.slice(0, 10).split('-');
     return { ...base, paciente: String(a.patient_name || '').split(/\s+/)[0], nome_completo: a.patient_name || '', data: `${d}/${m}`, hora: a.start.slice(11, 16),
-      dia_semana: WEEK[new Date(Date.UTC(+y, +m - 1, +d)).getUTCDay()], profissional: a.professional_name || '' };
+      dia_semana: (isEn() ? WEEK_EN : WEEK)[new Date(Date.UTC(+y, +m - 1, +d)).getUTCDay()], profissional: a.professional_name || '' };
   }
 
   // ---------- rotas da clínica ----------
@@ -133,7 +159,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     const a = await account(ctx.clinic.id);
     const cfg = await loadCfg();
     return { available: evo.enabled(), connected: a?.state === 'open', state: a?.state || null, label: a?.label || null, phone: a?.phone || null, connected_at: a?.connected_at || null,
-      settings: cfg, defaults: DEFAULTS, vars: VARS, offsets: OFFSETS, days: DAYS };
+      settings: cfg, defaults: defaultsFor(), vars: VARS, offsets: OFFSETS, days: DAYS };
   }
   route('GET', '/api/whatsapp', async (ctx) => { requireRole(ctx.user, ['admin']); return status(ctx); });
 

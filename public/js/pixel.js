@@ -97,11 +97,12 @@
     var bar = document.createElement('div');
     bar.className = 'cookie-bar'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Cookies');
     var p = document.createElement('p');
-    p.append('Usamos cookies para medir as visitas e o alcance dos nossos anúncios. Nenhum dado de pacientes é compartilhado. ');
-    var a = document.createElement('a'); a.href = '/privacidade.html'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Saiba mais';
+    var en = /^en/.test(document.documentElement.lang); // página em inglês (/en)
+    p.append(en ? 'We use cookies to measure visits and the reach of our ads. No patient data is shared. ' : 'Usamos cookies para medir as visitas e o alcance dos nossos anúncios. Nenhum dado de pacientes é compartilhado. ');
+    var a = document.createElement('a'); a.href = en ? '/en/privacy.html' : '/privacidade.html'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = en ? 'Learn more' : 'Saiba mais';
     p.append(a);
-    var no = document.createElement('button'); no.type = 'button'; no.className = 'cookie-no'; no.textContent = 'Recusar';
-    var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'cookie-yes'; yes.textContent = 'Aceitar';
+    var no = document.createElement('button'); no.type = 'button'; no.className = 'cookie-no'; no.textContent = en ? 'Decline' : 'Recusar';
+    var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'cookie-yes'; yes.textContent = en ? 'Accept' : 'Aceitar';
     no.onclick = function () { store.set('nao'); queue = []; bar.remove(); };
     yes.onclick = function () { store.set('sim'); bar.remove(); load(); };
     var act = document.createElement('div'); act.className = 'cookie-actions'; act.append(no, yes);

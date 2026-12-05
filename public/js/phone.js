@@ -1,6 +1,7 @@
 // Campo de telefone com país: seletor (Brasil +55 por padrão, com busca por nome, sigla ou código)
 // e máscara do país aplicada enquanto a pessoa digita. O valor sai no formato "+55 (11) 98765-4321".
-import { h } from './ui.js';
+import { tr, h } from './ui.js';
+import { LANG, t } from './i18n.js';
 
 // [sigla, nome, código, máscaras (# = dígito; a primeira que comporta os dígitos digitados é usada)]
 // País sem máscara: dígitos em grupos, de 6 a 14 dígitos.
@@ -33,6 +34,22 @@ export const COUNTRIES = [
   ['MZ', 'Moçambique', '258', ['## ### ####']],
   ['CV', 'Cabo Verde', '238', ['### ## ##']],
   ['AU', 'Austrália', '61', ['### ### ###']],
+  ['PL', 'Polônia', '48', ['### ### ###']],
+  ['AT', 'Áustria', '43', null],
+  ['SE', 'Suécia', '46', null],
+  ['NO', 'Noruega', '47', ['### ## ###']],
+  ['DK', 'Dinamarca', '45', ['## ## ## ##']],
+  ['FI', 'Finlândia', '358', null],
+  ['GR', 'Grécia', '30', ['### ### ####']],
+  ['CZ', 'República Tcheca', '420', ['### ### ###']],
+  ['RO', 'Romênia', '40', ['### ### ###']],
+  ['HU', 'Hungria', '36', null],
+  ['NZ', 'Nova Zelândia', '64', null],
+  ['ZA', 'África do Sul', '27', ['## ### ####']],
+  ['IN', 'Índia', '91', ['##### #####']],
+  ['AE', 'Emirados Árabes Unidos', '971', ['## ### ####']],
+  ['IL', 'Israel', '972', ['##-###-####']],
+  ['SG', 'Singapura', '65', ['#### ####']],
 ];
 const byIso = (iso) => COUNTRIES.find((c) => c[0] === iso) || COUNTRIES[0];
 const flag = (iso) => String.fromCodePoint(...[...iso].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
@@ -68,8 +85,17 @@ export function parsePhone(value) {
 }
 
 // Uso: const phone = phoneField({ value, required: true }); form.append(phone.el); phone.value(); phone.valid()
+// país inicial de um campo vazio: Brasil no português; fora dele, o país do navegador (en-GB → Reino Unido)
+function defaultCountry() {
+  if (LANG === 'pt') return byIso('BR');
+  const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+  for (const l of langs) { const m = /-([A-Z]{2})$/i.exec(l); if (m && COUNTRIES.some((x) => x[0] === m[1].toUpperCase())) return byIso(m[1].toUpperCase()); }
+  const base = { pl: 'PL', de: 'DE', fr: 'FR', es: 'ES', it: 'IT', nl: 'NL', sv: 'SE', da: 'DK', fi: 'FI', el: 'GR', cs: 'CZ', ro: 'RO', hu: 'HU', ja: 'JP', en: 'US' }[(langs[0] || '').slice(0, 2).toLowerCase()];
+  return byIso(base || 'US');
+}
 export function phoneField({ value = '', required = false, id } = {}) {
   let { c, digits } = parsePhone(value);
+  if (!String(value || '').trim()) c = defaultCountry();
   const btnFlag = h('span', { class: 'phone-flag', 'aria-hidden': 'true' });
   const btnCode = h('span', { class: 'phone-code' });
   const btn = h('button', { type: 'button', class: 'phone-cc', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' }, btnFlag, btnCode, h('span', { class: 'phone-caret', 'aria-hidden': 'true' }, '▾'));
@@ -81,14 +107,14 @@ export function phoneField({ value = '', required = false, id } = {}) {
 
   const paint = () => {
     btnFlag.textContent = flag(c[0]); btnCode.textContent = `+${c[2]}`;
-    btn.setAttribute('aria-label', `País: ${c[1]} (+${c[2]}). Clique para trocar`);
-    input.placeholder = c[3] ? formatNational(c, '9'.repeat(digitsIn(c[3][c[3].length - 1]))).replace(/9/g, '0') : 'Número';
+    btn.setAttribute('aria-label', t('País: {0} (+{1}). Clique para trocar', tr(c[1]), c[2]));
+    input.placeholder = c[3] ? formatNational(c, '9'.repeat(digitsIn(c[3][c[3].length - 1]))).replace(/9/g, '0') : tr('Número');
     input.value = formatNational(c, digits);
   };
   const choose = (country) => { if (country !== c) digits = ''; c = country; close(); paint(); input.focus(); }; // outro país: o número recomeça no formato dele
   const options = () => {
     const t = fold(search.value.trim()).replace(/^\+/, '');
-    return COUNTRIES.filter((x) => !t || fold(x[1]).includes(t) || x[0].toLowerCase() === t || x[2].startsWith(t.replace(/\D/g, '') || '#'));
+    return COUNTRIES.filter((x) => !t || fold(x[1]).includes(t) || fold(tr(x[1])).includes(t) || x[0].toLowerCase() === t || x[2].startsWith(t.replace(/\D/g, '') || '#'));
   };
   const renderList = () => {
     const opts = options();

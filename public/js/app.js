@@ -1,9 +1,10 @@
-import { h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo } from './ui.js';
+import { tr, h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo, langPicker } from './ui.js';
 import { get, post } from './api.js';
 import { phoneField } from './phone.js';
 import { mountSupport, unmountSupport } from './support.js';
 import { opinionPage } from './pages/opinion.js';
 import { state, isClinical, go, getRoute, DEMO } from './state.js';
+import { LANG, CURRENCY, setLang, chosenLang, onLang } from './i18n.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientFormPage, patientPage } from './pages/patients.js';
 import { recordsListPage, recordEditPage, recordViewPage } from './pages/records.js';
@@ -15,6 +16,9 @@ import { exercisesPage, programEditPage } from './pages/exercises.js';
 import { initPWA, installButton } from './pwa.js';
 
 const root = $('#root');
+// título da aba no idioma das telas
+const setTitle = () => { document.title = LANG === 'pt' ? 'Fision — Gestão para fisioterapeutas' : 'Fision — Practice management for physiotherapists'; };
+setTitle(); onLang(setTitle);
 
 const NAV = [
   ['dashboard', 'Dashboard', 'dashboard'],
@@ -41,8 +45,9 @@ function authShell(form) {
         h('ul', null, ['Registros clínicos criptografados', 'Controle de acesso por perfil', 'Registro de alterações e backups automáticos', 'Documentos prontos para impressão e PDF']
           .map((t) => h('li', null, icon('check', 16), t)))),
       h('small', { style: { color: '#7fa79c' } }, 'Dados de saúde são dados pessoais sensíveis (LGPD, art. 5º, II). Acesso restrito a profissionais autorizados.')),
-    h('div', { class: 'auth-form' }, form, h('div', { class: 'auth-install' }, installButton('btn ghost sm')))));
+    h('div', { class: 'auth-form' }, form, h('div', { class: 'auth-install' }, langPicker(), installButton('btn ghost sm')))));
 }
+
 
 function loginScreen() {
   const email = h('input', { class: 'input', type: 'email', autocomplete: 'username', required: true });
@@ -151,15 +156,16 @@ function signupScreen() {
   window.fisionPixel?.track('SignupView', { content_name: 'cadastro' }); // jornada do lead: abriu o cadastro
   const form = h('form', { class: 'auth-box stack', onsubmit: async (e) => {
     e.preventDefault();
-    if (!f.phone.valid()) { f.phone.focus(); return toast(f.phone.country().iso === 'BR' ? 'Informe o telefone com DDD (ex.: (11) 98765-4321)' : `Confira o telefone: o número de ${f.phone.country().name} está incompleto`, 'error'); }
+    if (!f.phone.valid()) { f.phone.focus(); return toast(f.phone.country().iso === 'BR' ? 'Informe o telefone com DDD (ex.: (11) 98765-4321)' : `Confira o telefone: o número de ${tr(f.phone.country().name)} está incompleto`, 'error'); }
     if (f.password.value !== f.password2.value) return toast('As senhas não conferem', 'error');
     if (!f.terms.checked) return toast('Para continuar, aceite os Termos de Uso e a Política de Privacidade', 'error');
     btn.disabled = true;
     try {
-      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode() });
+      let timezone; try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* sem fuso */ }
+      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, crefito: f.crefito.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode(), lang: LANG, timezone });
       // Pixel do Meta: conta criada e teste grátis iniciado (sem dados pessoais)
-      window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: 'BRL', value: 'plano' });
-      window.fisionPixel?.track('StartTrial', { currency: 'BRL', value: 'plano', predicted_ltv: 'plano' });
+      window.fisionPixel?.track('CompleteRegistration', { content_name: 'cadastro', status: true, currency: CURRENCY, value: 'plano' });
+      window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: 'plano', predicted_ltv: 'plano' });
       toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) à Fision.'); location.hash = '#/configuracoes/perfil'; await boot();
     } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
   } },
@@ -171,9 +177,9 @@ function signupScreen() {
     h('label', { class: 'field' }, h('span', null, 'Telefone / WhatsApp'), f.phone.el),
     h('label', { class: 'field' }, h('span', null, 'Senha'), f.password, h('small', { class: 'help' }, 'Mínimo de 8 caracteres, com letras e números.')),
     h('label', { class: 'field' }, h('span', null, 'Confirmar senha'), f.password2),
-    h('label', { class: 'terms-check' }, f.terms, h('span', null, 'Li e aceito os ', h('a', { href: '/termos.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: '/privacidade.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), '.')),
+    h('label', { class: 'terms-check' }, f.terms, h('span', null, 'Li e aceito os ', h('a', { href: LANG === 'pt' ? '/termos.html' : '/en/terms.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: LANG === 'pt' ? '/privacidade.html' : '/en/privacy.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), '.')),
     h('label', { class: 'terms-check' }, f.marketing, h('span', null, 'Quero receber novidades, dicas e ofertas da Fision por e-mail (opcional — dá para cancelar a qualquer momento).')),
-    h('label', { class: 'terms-check' }, f.whatsapp, h('span', null, 'Quero receber novidades, lembretes e ofertas da Fision pelo WhatsApp (opcional — para sair, é só responder SAIR).')),
+    LANG === 'pt' ? h('label', { class: 'terms-check' }, f.whatsapp, h('span', null, 'Quero receber novidades, lembretes e ofertas da Fision pelo WhatsApp (opcional — para sair, é só responder SAIR).')) : null, // o WhatsApp da Fision fala português
     btn,
     h('p', { class: 'auth-switch' }, 'Já tem conta? ', h('a', { href: '#/', onclick: (e) => { e.preventDefault(); loginScreen(); } }, 'Entrar')));
   authShell(form); setTimeout(() => f.clinic_name.focus(), 50);
@@ -188,7 +194,7 @@ function verifyBanner() {
     h('span', null, h('b', null, 'Confirme seu e-mail. '), `Enviamos um link de confirmação para ${state.user.email}. Não chegou? Confira o spam ou peça de novo.`), btn);
   btn.onclick = async () => {
     btn.disabled = true;
-    try { const r = await post('/email/resend'); toast(`Link enviado para ${r.email}`); btn.textContent = 'Enviado'; }
+    try { const r = await post('/email/resend'); toast(`Link enviado para ${r.email}`); btn.textContent = tr('Enviado'); }
     catch (e) { toast(e.message, 'error'); btn.disabled = false; }
   };
   return bar;
@@ -332,6 +338,9 @@ if (DEMO) document.addEventListener('click', (e) => { const a = e.target.closest
 async function loadSession() {
   const me = await get('/me');
   state.user = me.user; state.settings = me.settings; state.clinic = me.clinic || null;
+  // idioma: o escolhido neste navegador vale; senão, o da clínica. A moeda é sempre a da clínica.
+  const cl = state.clinic?.lang || 'pt';
+  await setLang(chosenLang() || cl, { currency: state.clinic?.currency || (cl === 'pt' ? 'BRL' : 'USD') });
   state.professionals = await get('/users').then((us) => us.filter((u) => u.role !== 'recepcao' && u.active !== 0));
 }
 

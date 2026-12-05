@@ -1,7 +1,8 @@
 // Avaliação física / composição corporal: cálculos (IMC, dobras cutâneas, % de gordura, massas, RCQ),
 // o editor em abas (dados gerais, dobras, perímetros, fotos, resultado) e a visualização do resultado
 // (figuras do IMC, marcador de % de gordura, comparação com a avaliação anterior). Usado no sistema e no PDF.
-import { h, toast } from './ui.js';
+import { tr, h, toast } from './ui.js';
+import { LOCALE } from './i18n.js';
 
 // ---------------- Medidas ----------------
 export const SKINFOLDS = [
@@ -25,7 +26,7 @@ export const PROTOCOLS = {
 
 // ---------------- Cálculos ----------------
 const num = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
-export const fmt = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+export const fmt = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d }));
 
 export const IMC_BANDS = [
   { max: 18.5, label: 'Abaixo do peso', color: '#5aa9e6', range: '< 18,5' },
@@ -310,8 +311,8 @@ export function bodyEditor(initial = {}, { defaults = {}, photosApi = null, prev
     const v = values(); const sx = v.sexo || 'M'; const used = PROTOCOLS[v.protocolo][sx];
     manualBox.hidden = v.protocolo !== 'manual';
     for (const [k] of SKINFOLDS) foldRows[k].classList.toggle('used', v.protocolo !== 'manual' && used.includes(k));
-    foldInfo.textContent = v.protocolo === 'manual' ? 'As dobras abaixo são opcionais (ficam registradas, mas não entram no cálculo).'
-      : `${v.sexo ? '' : 'Informe o sexo em "Dados gerais". '}Dobras usadas neste protocolo (destacadas): ${used.map((k) => SKINFOLDS.find((x) => x[0] === k)[1]).join(', ')}.${v.protocolo !== 'guedes' && !v.idade ? ' Este protocolo também usa a idade.' : ''}`;
+    foldInfo.textContent = tr(v.protocolo === 'manual' ? 'As dobras abaixo são opcionais (ficam registradas, mas não entram no cálculo).'
+      : `${v.sexo ? '' : 'Informe o sexo em "Dados gerais". '}Dobras usadas neste protocolo (destacadas): ${used.map((k) => SKINFOLDS.find((x) => x[0] === k)[1]).join(', ')}.${v.protocolo !== 'guedes' && !v.idade ? ' Este protocolo também usa a idade.' : ''}`);
     resultBox.replaceChildren(resultView(v, prev));
   }
   [sexo, idade, peso, altura, prot, manual, ...Object.values(foldIns)].forEach((el) => el.addEventListener('input', refresh));

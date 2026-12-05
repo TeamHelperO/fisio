@@ -1,16 +1,18 @@
 // Página de pagamento própria: /pagar/<código>. O paciente paga com Pix gerado na hora
 // (QR Code + "copia e cola"), sem passar pela página do Mercado Pago. A tela confere sozinha até aprovar.
-import { h, icon, toast, brandMark } from './ui.js';
+import { tr, h, icon, toast, brandMark, money } from './ui.js';
+import { setLang } from './i18n.js';
 
 const root = document.getElementById('root');
 const show = (...els) => root.replaceChildren(...els.flat().filter(Boolean));
 const token = location.pathname.split('/').filter(Boolean)[1] || '';
-const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const brl = (v) => money(v);
 const api = async (path = '', body) => {
   const res = await fetch(`/api/pagar/${encodeURIComponent(token)}${path}`, {
     method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fisio' }, body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (data && data.lang) await setLang(data.lang, { currency: data.currency }); // página do paciente: idioma da clínica
   if (!res.ok) throw Object.assign(new Error(data.error || 'Não foi possível carregar. Tente novamente.'), { status: res.status });
   return data;
 };
@@ -36,14 +38,14 @@ async function start() {
   show(head(d), summary, box, h('p', { class: 'pt-sub', style: { textAlign: 'center' } }, icon('shield', 14), ' Pagamento processado com segurança pelo Mercado Pago.'));
 
   async function pix() {
-    gen.disabled = true; gen.textContent = 'Gerando o Pix…';
+    gen.disabled = true; gen.textContent = tr('Gerando o Pix…');
     let p;
-    try { p = await api('/pix', {}); } catch (e) { toast(e.message, 'error'); gen.disabled = false; gen.textContent = 'Pagar com Pix'; return; }
+    try { p = await api('/pix', {}); } catch (e) { toast(e.message, 'error'); gen.disabled = false; gen.textContent = tr('Pagar com Pix'); return; }
     const status = h('div', { class: 'pt-pix-status' }, h('span', { class: 'pt-dot' }), 'Aguardando o pagamento…');
     const left = h('small', { class: 'pt-sub', style: { textAlign: 'center' } });
     const code = h('textarea', { class: 'input pt-pix-code', readOnly: true, rows: 3, onfocus: (e) => e.target.select() }); code.value = p.code;
     const copy = h('button', { class: 'btn primary', style: { width: '100%' }, onclick: async () => {
-      try { await navigator.clipboard.writeText(p.code); copy.textContent = 'Código copiado!'; setTimeout(() => { copy.textContent = 'Copiar código Pix'; }, 2500); }
+      try { await navigator.clipboard.writeText(p.code); copy.textContent = tr('Código copiado!'); setTimeout(() => { copy.textContent = tr('Copiar código Pix'); }, 2500); }
       catch { code.focus(); code.select(); toast('Selecione e copie o código acima', 'error'); }
     } }, 'Copiar código Pix');
     box.replaceChildren(...[
@@ -60,7 +62,7 @@ async function start() {
         box.append(h('button', { class: 'btn', style: { width: '100%' }, onclick: () => start() }, 'Gerar um novo Pix'));
         return;
       }
-      left.textContent = `O código vale por mais ${Math.floor(ms / 60000)} min ${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')} s.`;
+      left.textContent = tr(`O código vale por mais ${Math.floor(ms / 60000)} min ${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')} s.`);
       try {
         const r = await api('/pix');
         if (r.status === 'pago') return paid(d, r.receipt_number);

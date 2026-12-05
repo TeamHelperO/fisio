@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Fision</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="alternate" hreflang="pt-BR" href="/privacidade.html">
+  <link rel="stylesheet" href="/css/legal.css">
+</head>
+<body>
+<main>
+  <p class="draft">TEMPLATE — English translation of the Portuguese Privacy Policy. Review with legal counsel and fill in the fields in brackets before publishing.</p>
+  <h1>Fision Privacy Policy</h1>
+  <p class="meta">Version 1.0 · effective from [DATE] · <a href="/privacidade.html" hreflang="pt-BR" lang="pt-BR">Versão em português</a></p>
+
+  <h2>1. Roles under data protection law</h2>
+  <ul>
+    <li><b>Patient data</b> (personal details, clinical records, schedule, finance): the clinic or clinician using the system is the <b>controller</b>. Fision ([COMPANY NAME], CNPJ [CNPJ]) acts as a <b>processor</b>, processing this data only to provide the service and in accordance with the controller's instructions.</li>
+    <li><b>User and account data</b> (name, email, professional licence number, billing data): Fision is the controller.</li>
+  </ul>
+
+  <h2>2. Data we process and why</h2>
+  <ul>
+    <li><b>Account and users:</b> name, email, professional licence number, access role, access logs (date, time and IP) — for authentication, security and compliance with applicable law (including the Brazilian Internet Civil Framework).</li>
+    <li><b>Subscription:</b> clinic name, email and payment status. Card details are handled directly by Stripe; Fision does not store them.</li>
+    <li><b>Data entered by the clinic:</b> patients' personal and health data, stored solely to provide the service.</li>
+  </ul>
+
+  <h2>3. Security</h2>
+  <ul>
+    <li>Each clinic's data is kept in a separate area of the database.</li>
+    <li>Clinical records are encrypted (AES-256-GCM) with a key unique to each clinic.</li>
+    <li>Connections protected by HTTPS, passwords stored as hashes (scrypt), role-based access control and logging of access and changes.</li>
+    <li>Daily database backups.</li>
+  </ul>
+
+  <h2>4. Sharing and sub-processors</h2>
+  <p>We do not sell data. We use the following providers to operate the service:</p>
+  <ul>
+    <li><b>Supabase</b> — database (region: [REGION, e.g. São Paulo]).</li>
+    <li><b>Vercel</b> — application hosting.</li>
+    <li><b>Stripe</b> — subscription payment processing.</li>
+    <li><b>Meta (Facebook/Instagram)</b> — ad measurement Pixel, only with your consent (see below).</li>
+    <li><b>Google (Google Analytics and Google Tag Manager)</b> — website visit statistics and measurement tag management, only with your consent (see below).</li>
+  </ul>
+  <p><b>Marketing cookies.</b> On the website and sign-up screens we use the Meta Pixel, Google Analytics and Google Tag Manager to measure visits and the results of our ads (page visits, account creation, trial start and subscription). They are only activated if you click &quot;Accept&quot; in the cookie notice; to change your choice, clear the site data in your browser. These tools never receive patient data or clinical record content: inside the system, only sign-up and subscription events are sent, without name, email or phone.</p>
+  <p><b>Subscription confirmation to Meta.</b> When a Fision subscription payment is confirmed (including renewals), our server notifies Meta through the Conversions API to measure ad results: payment amount, the clinic's email and phone in encrypted form (SHA-256 hash, which does not allow the original data to be read), the browser and IP address used when subscribing and, if you accepted cookies, the Pixel identifiers. No patient data is sent.</p>
+  <p><b>Referral programme.</b> When you open Fision through an invite link, we store only that invite code in your browser, for up to 90 days, to link your new account to the person who referred you. The referrer only sees the sign-up date and whether the account subscribed — never the clinic name, contact details or patient data. The payment key provided by programme participants is used only to pay commissions.</p>
+  <p>Data may also be shared by court order or legal obligation.</p>
+
+  <h2>5. International transfer</h2>
+  <p>Some providers may process data outside Brazil. In such cases, we adopt the safeguards provided for in article 33 of the Brazilian General Data Protection Law (LGPD). [DETAIL ACCORDING TO THE CONTRACTS WITH PROVIDERS.]</p>
+
+  <h2>6. Retention</h2>
+  <p>The clinic's data is kept for as long as the account exists. After closure, it remains available for [90] days for export and is then deleted, subject to legal obligations. Access logs are kept for at least 6 months (Brazilian Internet Civil Framework).</p>
+
+  <h2>7. Data subject rights</h2>
+  <p>Patients should address their requests (access, rectification, portability, etc.) to the clinic that treats them — the system provides tools for data export and consent records. Fision users may exercise their rights by email at <b>[DATA PROTECTION OFFICER EMAIL]</b>.</p>
+
+  <h2>8. Data Protection Officer (DPO)</h2>
+  <p>[DPO NAME] — [DATA PROTECTION OFFICER EMAIL].</p>
+
+  <h2>9. Security incidents</h2>
+  <p>In the event of an incident that may result in significant risk or harm, we will notify the affected clinics without undue delay so that they can meet their obligations towards the supervisory authority and the data subjects.</p>
+
+  <p class="back"><a href="/en/">← Back to Fision</a></p>
+</main>
+</body>
+</html>

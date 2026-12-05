@@ -1,10 +1,11 @@
 // Configurações → Indique e ganhe: link de convite da clínica (programa de afiliados).
 // Quem cria a conta pelo link e assina dá ao afiliado uma comissão sobre o primeiro pagamento.
 import { h, icon, toast, money, empty } from '../ui.js';
+import { LOCALE } from '../i18n.js';
 import { get, post, put } from '../api.js';
 
 const pct = (n) => `${String(Number(n || 0).toFixed(2)).replace(/\.?0+$/, '').replace('.', ',')}%`;
-const day = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');
+const day = (d) => (d ? new Date(d).toLocaleDateString(LOCALE) : '—');
 function kpi(label, value, ic, sub, tone = '') {
   return h('div', { class: `card kpi ${tone}` }, h('div', { class: 'kpi-top' }, h('span', null, label), h('span', { class: 'kpi-ic' }, icon(ic, 16))),
     h('div', { class: 'kpi-val' }, value), sub ? h('div', { class: 'kpi-sub' }, sub) : null);

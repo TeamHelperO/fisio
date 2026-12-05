@@ -1,6 +1,7 @@
 // Geração de documentos para impressão / PDF
-import { h, fmtDate, fmtDT, fmtTime, age, money, LABELS, MONTHS, WEEKDAYS, today } from './ui.js';
+import { tr, h, fmtDate, fmtDT, fmtTime, age, money, LABELS, MONTHS, WEEKDAYS, today } from './ui.js';
 import { get, qs } from './api.js';
+import { LANG, LOCALE, setLang, t } from './i18n.js';
 import { SCHEMAS, fieldValue, schemaFor, areaLabel } from './schemas.js';
 import { lineChart } from './charts.js';
 import { painSeries, previousFisica } from './pages/records.js';
@@ -44,18 +45,18 @@ function header(title) {
   return [
     h('div', { class: 'doc-head' },
       h('div', { class: 'org' }, h('b', null, org),
-        S.clinic_name && S.professional_name ? h('div', null, `${S.professional_name}${S.crefito ? ' — CREFITO ' + S.crefito : ''}`) : S.crefito ? h('div', null, `CREFITO ${S.crefito}`) : null,
+        S.clinic_name && S.professional_name ? h('div', null, `${S.professional_name}${S.crefito ? ' — ' + tr('CREFITO') + ' ' + S.crefito : ''}`) : S.crefito ? h('div', null, `CREFITO ${S.crefito}`) : null,
         S.address ? h('div', null, S.address) : null,
         h('div', null, [S.phone, S.email].filter(Boolean).join(' · '))),
-      h('div', { class: 'meta' }, `Emitido em ${fmtDate(today())}`, h('br'), `por ${ME.name || ''}`)),
+      h('div', { class: 'meta' }, `Emitido em ${fmtDate(today())}`, h('br'), t('por {0}', ME.name || ''))),
     h('h1', { class: 'doc-title' }, title),
   ];
 }
 function patientBox(p) {
   return h('div', { class: 'box ident' },
     h('div', { class: 'wide' }, h('b', null, 'Paciente'), p.name),
-    h('div', null, h('b', null, 'Data de nascimento'), p.birth_date ? `${fmtDate(p.birth_date)} (${age(p.birth_date)} anos)` : '—'),
-    h('div', null, h('b', null, 'CPF'), p.cpf || '—'),
+    h('div', null, h('b', null, 'Data de nascimento'), p.birth_date ? `${fmtDate(p.birth_date)} (${t('{0} anos', age(p.birth_date))})` : '—'),
+    LANG === 'pt' || p.cpf ? h('div', null, h('b', null, 'CPF'), p.cpf || '—') : null,
     h('div', null, h('b', null, 'Telefone'), p.phone || '—'),
     h('div', null, h('b', null, 'Profissão'), p.profession || '—'),
     p.address ? h('div', { class: 'full' }, h('b', null, 'Endereço'), p.address) : null);
@@ -63,10 +64,10 @@ function patientBox(p) {
 function signature(name, crefito, { patient } = {}) {
   const d = new Date();
   return h('div', { class: 'sign' },
-    h('div', { class: 'place' }, `${S.city ? S.city + ', ' : ''}${d.getDate()} de ${MONTHS[d.getMonth()].toLowerCase()} de ${d.getFullYear()}.`),
+    h('div', { class: 'place' }, `${S.city ? S.city + ', ' : ''}${LANG === 'pt' ? `${d.getDate()} de ${MONTHS[d.getMonth()].toLowerCase()} de ${d.getFullYear()}` : new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }).format(d)}.`),
     h('div', { class: 'sign-lines' },
       patient ? h('div', { class: 'sign-line' }, patient, h('small', null, 'Paciente / responsável')) : null,
-      h('div', { class: 'sign-line' }, name || S.professional_name || '', h('small', null, `Fisioterapeuta${crefito || S.crefito ? ' — CREFITO ' + (crefito || S.crefito) : ''}`))));
+      h('div', { class: 'sign-line' }, name || S.professional_name || '', h('small', null, `Fisioterapeuta${crefito || S.crefito ? ' — ' + tr('CREFITO') + ' ' + (crefito || S.crefito) : ''}`))));
 }
 function kv(type, data) {
   const out = []; let rows = [];
@@ -89,7 +90,7 @@ function recordSection(r, p, { withHeader = true } = {}) {
   return [
     withHeader ? header(recordTitle(r)) : h('h1', { class: 'doc-title', style: { marginTop: '24px' } }, recordTitle(r)),
     withHeader ? patientBox(p) : null,
-    h('div', { style: { color: 'var(--muted)', marginBottom: '6px' } }, `Data: ${fmtDate(r.record_date)}${r.type === 'plano' ? ` · Situação: ${LABELS.plano[r.status] || ''}` : ''} · Profissional: ${r.author_name || '—'}${r.author_crefito ? ` (CREFITO ${r.author_crefito})` : ''}`),
+    h('div', { style: { color: 'var(--muted)', marginBottom: '6px' } }, `${t('Data')}: ${fmtDate(r.record_date)}${r.type === 'plano' ? ` · ${t('Situação')}: ${LABELS.plano[r.status] || ''}` : ''} · ${t('Profissional')}: ${r.author_name || '—'}${r.author_crefito ? ` (${t('CREFITO')} ${r.author_crefito})` : ''}`),
     kv(r.type, r.data),
   ];
 }
@@ -129,9 +130,9 @@ const DOCS = {
         row('Situação atual', LABELS.status[p.status]))),
       h('h2', null, 'Frequência'),
       h('table', { class: 'kv' }, h('tbody', null, row('Sessões realizadas', String(cnt('realizado'))), row('Faltas', String(cnt('falta'))), row('Cancelamentos', String(cnt('cancelado'))),
-        row('Evoluções registradas', String(evs.length)), row('Período', evs.length ? `${fmtDate(first.record_date)} a ${fmtDate(last.record_date)}` : null))),
+        row('Evoluções registradas', String(evs.length)), row('Período', evs.length ? t('{0} a {1}', fmtDate(first.record_date), fmtDate(last.record_date)) : null))),
       plan ? [h('h2', null, 'Plano de tratamento'), h('table', { class: 'kv' }, h('tbody', null, row('Objetivo geral', plan.data.objetivo_geral), row('Objetivos específicos', plan.data.objetivos_especificos),
-        row('Condutas', plan.data.condutas), row('Técnicas', [...(plan.data.tecnicas || []), plan.data.outras_tecnicas].filter(Boolean).join(', ')), row('Frequência', plan.data.frequencia), row('Duração prevista', plan.data.duracao)))] : null,
+        row('Condutas', plan.data.condutas), row('Técnicas', [...(plan.data.tecnicas || []).map((x) => tr(x)), plan.data.outras_tecnicas].filter(Boolean).join(', ')), row('Frequência', plan.data.frequencia), row('Duração prevista', plan.data.duracao)))] : null,
       avs.length ? [h('h2', null, 'Avaliações'), h('table', { class: 'grid' }, h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Tipo'), h('th', null, 'Dor (EVA)'), h('th', null, 'Limitações funcionais'))),
         h('tbody', null, avs.map((a) => h('tr', null, h('td', null, fmtDate(a.record_date)), h('td', null, a.data.tipo || '—'), h('td', null, fieldValue({ type: 'scale' }, a.data.dor_intensidade) || '—'), h('td', null, a.data.limitacoes || '—')))))] : null,
       evs.length ? [h('h2', null, 'Evolução da dor (EVA)'), h('div', { class: 'chart' }, lineChart(...painSeries(evs), { height: 180 })),
@@ -163,14 +164,14 @@ const DOCS = {
     const payer = c.payer_name || c.patient_name; const payerCpf = c.payer_cpf || c.patient_cpf;
     const profName = c.professional_name || S.professional_name; const crefito = c.professional_crefito || S.crefito;
     const block = (via) => h('div', { class: 'receipt', style: { marginBottom: '18px' } },
-      h('div', { class: 'top' }, h('div', null, h('h1', null, 'RECIBO'), h('small', null, `Nº ${c.receipt_number} · ${via}`)), h('div', { class: 'value' }, money(c.amount))),
-      h('p', null, 'Recebi de ', h('b', null, payer), payerCpf ? `, CPF ${payerCpf},` : ',', ' a importância de ', h('b', null, `${money(c.amount)} (${extenso(c.amount)})`),
+      h('div', { class: 'top' }, h('div', null, h('h1', null, LANG === 'pt' ? 'RECIBO' : 'RECEIPT'), h('small', null, `${LANG === 'pt' ? 'Nº' : 'No.'} ${c.receipt_number} · ${tr(via)}`)), h('div', { class: 'value' }, money(c.amount))),
+      h('p', null, 'Recebi de ', h('b', null, payer), payerCpf && LANG === 'pt' ? `, CPF ${payerCpf},` : ',', ' a importância de ', h('b', null, LANG === 'pt' ? `${money(c.amount)} (${extenso(c.amount)})` : money(c.amount)),
         ', referente a ', h('b', null, c.description), c.payer_name ? ` prestado(s) ao(à) paciente ${c.patient_name}${c.patient_cpf ? ', CPF ' + c.patient_cpf : ''}` : '',
         `, pago em ${fmtDate(c.paid_at)} via ${LABELS.method[c.method] || '—'}.`),
       h('p', null, 'Para clareza, firmo o presente recibo, dando plena quitação do valor acima.'),
       h('div', { class: 'sign', style: { marginTop: '16px' } },
         h('div', { class: 'place', style: { marginBottom: '34px' } }, `${S.city ? S.city + ', ' : ''}${fmtDate(c.paid_at)}.`),
-        h('div', { class: 'sign-line' }, profName, h('small', null, `Fisioterapeuta${crefito ? ' — CREFITO ' + crefito : ''}${S.professional_cpf ? ' — CPF ' + S.professional_cpf : ''}`),
+        h('div', { class: 'sign-line' }, profName, h('small', null, `Fisioterapeuta${crefito ? ' — ' + tr('CREFITO') + ' ' + crefito : ''}${S.professional_cpf && LANG === 'pt' ? ' — CPF ' + S.professional_cpf : ''}`),
           S.address ? h('small', null, S.address) : null)));
     return { title: `Recibo ${c.receipt_number}`, body: [block('1ª via — paciente'), h('div', { style: { borderTop: '1px dashed #999', margin: '6px 0 18px' } }), block('2ª via — profissional')] };
   },
@@ -259,7 +260,7 @@ async function fisicaDoc(r, p) {
   const prev = previousFisica(list, r);
   const title = `Avaliação física · ${r.data.tipo || 'Avaliação'}`;
   return { title, body: [header(title), patientBox(p),
-    h('div', { style: { color: 'var(--muted)', marginBottom: '8px' } }, `Data: ${fmtDate(r.record_date)} · Profissional: ${r.author_name || '—'}${r.author_crefito ? ` (CREFITO ${r.author_crefito})` : ''}`),
+    h('div', { style: { color: 'var(--muted)', marginBottom: '8px' } }, `${t('Data')}: ${fmtDate(r.record_date)} · ${t('Profissional')}: ${r.author_name || '—'}${r.author_crefito ? ` (${t('CREFITO')} ${r.author_crefito})` : ''}`),
     h('h2', null, 'Resultado'), resultView(r.data.fisica || {}, prev),
     h('h2', null, prev ? 'Medidas (comparadas com a avaliação anterior)' : 'Medidas'), measuresTables(r.data.fisica || {}, prev),
     photos.length ? [h('h2', null, 'Fotos'), photosView(photos)] : null,
@@ -281,13 +282,17 @@ async function main() {
   if (window.FISIO_DEMO) btn.hidden = true; else btn.addEventListener('click', () => window.print());
   try {
     const me = await get('/me'); S = me.settings; ME = me.user;
+    document.getElementById('doc-title').textContent = tr('Gerando documento…');
+    // documentos saem no idioma da clínica (são para o paciente), com a moeda dela
+    await setLang(me.clinic?.lang || 'pt', { currency: me.clinic?.currency || 'BRL' });
+    btn.textContent = tr('Imprimir / Salvar como PDF');
     const fn = DOCS[P.get('doc')]; if (!fn) throw new Error('Documento desconhecido');
     const { title, body } = await fn();
-    document.title = `${title} — Fision`; document.getElementById('doc-title').textContent = title;
+    document.title = `${tr(title)} — Fision`; document.getElementById('doc-title').textContent = tr(title);
     doc.replaceChildren(h('div', null, body));
     if (!P.has('preview')) setTimeout(() => window.print(), 400);
   } catch (e) {
-    document.getElementById('doc-title').textContent = 'Erro';
+    document.getElementById('doc-title').textContent = tr('Erro');
     doc.replaceChildren(h('p', null, e.status === 401 ? 'Sessão expirada. Faça login novamente no sistema.' : e.message));
   }
 }

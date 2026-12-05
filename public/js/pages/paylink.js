@@ -1,5 +1,5 @@
 // Recebimentos pelo app: link para o paciente pagar com Pix numa página da Fision (o dinheiro cai na conta do Mercado Pago da clínica)
-import { h, icon, toast, modal, money } from '../ui.js';
+import { tr, h, icon, toast, modal, money } from '../ui.js';
 import { get, post } from '../api.js';
 
 const refresh = () => dispatchEvent(new Event('fisio:refresh'));
@@ -79,7 +79,7 @@ export async function recebimentosTab(body, query) {
             h('div', { class: 'row' },
               h('button', { class: 'btn', onclick: connect }, 'Conectar outra conta'),
               h('button', { class: 'btn ghost', style: { color: 'var(--danger)' }, onclick: async () => {
-                if (!confirm('Desconectar a conta do Mercado Pago? Os links já enviados continuam funcionando no Mercado Pago, mas não será possível gerar novos.')) return;
+                if (!confirm(tr('Desconectar a conta do Mercado Pago? Os links já enviados continuam funcionando no Mercado Pago, mas não será possível gerar novos.'))) return;
                 try { await post('/recebimentos/mp/disconnect'); toast('Conta desconectada'); await recvStatus(true); refresh(); } catch (e) { toast(e.message, 'error'); }
               } }, 'Desconectar')))
           : h('div', { class: 'stack' },

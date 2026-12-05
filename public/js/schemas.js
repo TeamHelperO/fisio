@@ -1,4 +1,5 @@
 // Estrutura dos formulários clínicos. Cada campo vira entrada no formulário, na visualização e no PDF.
+import { tr } from './i18n.js';
 
 export const ANAMNESE = [
   { type: 'section', label: 'Informações clínicas' },
@@ -326,7 +327,7 @@ export function schemaFor(type, data = {}) {
 
 export function fieldValue(f, v) {
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return null;
-  if (Array.isArray(v)) return v.join(', ');
+  if (Array.isArray(v)) return v.map((x) => tr(x)).join(', '); // opções marcadas: cada uma no idioma das telas
   if (f.type === 'scale') return `${v}/10`;
   if (f.type === 'date') return v.split('-').reverse().join('/');
   return String(v);

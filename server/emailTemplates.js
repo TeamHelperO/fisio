@@ -3,6 +3,7 @@
 // Cada modelo tem assunto, texto (parágrafos separados por linha em branco) e, opcionalmente, um botão com link.
 // Variáveis entre chaves duplas: {{nome}}, {{clinica}}… — só as listadas em cada modelo são aceitas.
 const { sql, currentSql } = require('./core');
+const EN = require('./emailTemplatesEn');
 
 const DEFAULTS = {
   confirmar_email: {
@@ -251,7 +252,8 @@ function merge(key, row) {
 }
 
 // Monta o e-mail final (assunto, texto puro e HTML) a partir do modelo e das variáveis
-function compose(t0, vars, url, { footer = null } = {}) {
+function compose(t0, vars, url, { footer = null, lang = 'pt' } = {}) {
+  const en = lang === 'en';
   let t = t0;
   const fill = (s, html) => s.replace(VAR_RE, (_, v) => (html ? esc(vars[v] ?? '') : String(vars[v] ?? '')));
   const subject = fill(t.subject, false).replace(/[\r\n]+/g, ' ').trim();
@@ -266,19 +268,22 @@ function compose(t0, vars, url, { footer = null } = {}) {
     const textLinks = links.map(([l, u]) => `${l}: ${u}`).join('\n');
     t = { ...t, __choicesHtml: `<p style="margin:22px 0 10px">${html2}</p>`, __choicesText: textLinks };
   }
-  const btn = t.__choicesHtml ? t.__choicesHtml : url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="background:#06D6A0;color:#022a20;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:bold;display:inline-block">${esc(fill(t.button || 'Abrir', false))}</a></p>
-<p style="margin:0;font-size:12px;color:#5b7c74">Se o botão não funcionar, copie e cole este endereço no navegador:<br><span style="word-break:break-all">${esc(url)}</span></p>` : '';
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
+  const btn = t.__choicesHtml ? t.__choicesHtml : url ? `<p style="margin:22px 0"><a href="${esc(url)}" style="background:#06D6A0;color:#022a20;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:bold;display:inline-block">${esc(fill(t.button || (en ? 'Open' : 'Abrir'), false))}</a></p>
+<p style="margin:0;font-size:12px;color:#5b7c74">${en ? "If the button doesn't work, copy and paste this address into your browser:" : 'Se o botão não funcionar, copie e cole este endereço no navegador:'}<br><span style="word-break:break-all">${esc(url)}</span></p>` : '';
+  const html = `<!doctype html><html lang="${en ? 'en' : 'pt-BR'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
 <body style="margin:0;background:#E6FBF6;font-family:Inter,Segoe UI,Arial,sans-serif"><div style="max-width:540px;margin:0 auto;padding:28px 16px">
-<div style="background:#0C4137;background-image:linear-gradient(135deg,#0C4137,#04110f);border-radius:16px 16px 0 0;padding:20px 24px"><span style="font-weight:800;font-size:24px;letter-spacing:-1px;color:#ffffff">fision<span style="color:#06D6A0">.</span></span><div style="font-size:10px;letter-spacing:3px;color:#8fd9c2;margin-top:2px">GESTÃO PARA FISIOTERAPEUTAS</div></div>
+<div style="background:#0C4137;background-image:linear-gradient(135deg,#0C4137,#04110f);border-radius:16px 16px 0 0;padding:20px 24px"><span style="font-weight:800;font-size:24px;letter-spacing:-1px;color:#ffffff">fision<span style="color:#06D6A0">.</span></span><div style="font-size:10px;letter-spacing:3px;color:#8fd9c2;margin-top:2px">${en ? 'PRACTICE MANAGEMENT FOR PHYSIOTHERAPISTS' : 'GESTÃO PARA FISIOTERAPEUTAS'}</div></div>
 <div style="background:#ffffff;border:1px solid #cdeee3;border-top:0;border-radius:0 0 16px 16px;padding:26px 24px">${ps}${btn}</div>
-${footer ? `<p style="font-size:12px;color:#4b6b63;margin-top:16px">${esc(footer.text)}: <a href="${esc(footer.url)}" style="color:#4b6b63">descadastrar</a></p>` : '<p style="font-size:12px;color:#4b6b63;margin-top:16px">Mensagem automática da Fision. Não responda a este e-mail.</p>'}</div></body></html>`;
-  return { subject, text, html, paragraphs: paragraphs.map((p) => fill(p, false)), button: url ? fill(t.button || 'Abrir', false) : null };
+${footer ? `<p style="font-size:12px;color:#4b6b63;margin-top:16px">${esc(footer.text)}: <a href="${esc(footer.url)}" style="color:#4b6b63">${en ? 'unsubscribe' : 'descadastrar'}</a></p>` : `<p style="font-size:12px;color:#4b6b63;margin-top:16px">${en ? 'Automatic message from Fision. Please do not reply to this email.' : 'Mensagem automática da Fision. Não responda a este e-mail.'}</p>`}</div></body></html>`;
+  return { subject, text, html, paragraphs: paragraphs.map((p) => fill(p, false)), button: url ? fill(t.button || (en ? 'Open' : 'Abrir'), false) : null };
 }
 
 // Usado pelo sistema: render('esqueci_senha', { nome, clinica, validade }, url)
-async function render(key, vars, url, opts) {
-  return compose(await load(key), vars, url, opts);
+// Em inglês: o texto de emailTemplatesEn.js (as edições do /admin valem para o português)
+async function render(key, vars, url, opts = {}) {
+  const t = await load(key);
+  if (opts.lang === 'en' && EN[key]) return compose({ ...t, ...EN[key] }, vars, url, opts);
+  return compose(t, vars, url, opts);
 }
 async function list() {
   // uma consulta só (várias consultas simultâneas na mesma conexão travam o pooler do Supabase)

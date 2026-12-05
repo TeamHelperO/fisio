@@ -121,6 +121,13 @@ const TIMEZONES = {
   'America/Belem': 'Pará, Amapá', 'America/Fortaleza': 'Ceará, RN, PB, PI, MA',
   'America/Recife': 'Pernambuco', 'America/Bahia': 'Bahia', 'America/Cuiaba': 'Mato Grosso', 'America/Campo_Grande': 'Mato Grosso do Sul',
 };
+// Fuso de qualquer país (clínicas fora do Brasil): nome IANA que o Intl reconhece
+function validTimezone(tz) {
+  if (tz === 'UTC') return true;
+  if (typeof tz !== 'string' || !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){1,2}$/.test(tz)) return false;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
+}
+const WORLD_TIMEZONES = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return Object.keys(TIMEZONES); } })();
 const fmtCache = new Map();
 function nowParts(tz) {
   tz = tz || als.getStore()?.clinic?.timezone || 'America/Sao_Paulo';
@@ -506,6 +513,9 @@ CREATE TABLE IF NOT EXISTS saas.admin_roles (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE saas.admins ADD COLUMN IF NOT EXISTS role_id integer REFERENCES saas.admin_roles(id);
+-- Idioma e moeda da clínica (pt/BRL = Brasil; en = clínicas de outros países, com recursos do Brasil escondidos)
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS lang text NOT NULL DEFAULT 'pt';
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS currency text NOT NULL DEFAULT 'BRL';
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.
@@ -745,6 +755,8 @@ async function withClinic(clinic, fn, extra = {}) {
     const c = await migrateTenant(t, clinic);
     await t.unsafe(`SET LOCAL search_path TO ${quoteIdent(c.schema_name)}, saas`);
     await t.unsafe("SELECT set_config('app.tz', $1, true)", [c.timezone || 'America/Sao_Paulo']);
+    // páginas públicas (paciente): guarda a clínica na requisição para a resposta levar o idioma e a moeda dela
+    const outer = als.getStore(); if (outer && outer.publicReq) outer.publicClinic = c;
     return als.run({ ...extra, tx: t, clinic: c }, fn);
   });
 }
@@ -755,15 +767,15 @@ async function getClinic(id) {
 }
 
 // Cria a clínica: registro na plataforma + schema próprio + chave de criptografia própria
-async function createClinic({ name, ownerEmail, trialDays }) {
+async function createClinic({ name, ownerEmail, trialDays, lang = 'pt', currency = 'BRL', timezone = 'America/Sao_Paulo' }) {
   await ensureCore();
   const key = crypto.randomBytes(32);
   const keyEnc = sealWith(masterKey(), key);
   return sql.begin(async (t) => {
     const [c] = await t.unsafe(
-      `INSERT INTO saas.clinics(name, schema_name, key_enc, owner_email, trial_ends_at)
-       VALUES ($1, 'c_pendente_' || md5(random()::text), $2, $3, now() + ($4 || ' days')::interval) RETURNING *`,
-      [name, keyEnc, ownerEmail, String(trialDays)]);
+      `INSERT INTO saas.clinics(name, schema_name, key_enc, owner_email, trial_ends_at, lang, currency, timezone)
+       VALUES ($1, 'c_pendente_' || md5(random()::text), $2, $3, now() + ($4 || ' days')::interval, $5, $6, $7) RETURNING *`,
+      [name, keyEnc, ownerEmail, String(trialDays), lang, currency, timezone]);
     const schema = `c_${c.id}`;
     await t.unsafe('UPDATE saas.clinics SET schema_name=$1 WHERE id=$2', [schema, c.id]);
     await t.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
@@ -784,6 +796,6 @@ async function dropClinic(id) {
 }
 
 module.exports = {
-  sql, currentSql, q, tx, als, ctxStore, encrypt, decrypt, nowParts, TIMEZONES, sealPlatform, openPlatform, signToken,
+  sql, currentSql, q, tx, als, ctxStore, encrypt, decrypt, nowParts, TIMEZONES, WORLD_TIMEZONES, validTimezone, sealPlatform, openPlatform, signToken,
   ensureCore, withClinic, getClinic, createClinic, dropClinic,
 };

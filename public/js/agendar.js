@@ -1,5 +1,6 @@
 // Página pública de agendamento online: /agendar/<endereço-da-clínica>
-import { h, icon, toast, WEEKDAYS, MONTHS, maskPhone } from './ui.js';
+import { tr, h, icon, toast, WEEKDAYS, MONTHS, maskPhone } from './ui.js';
+import { LANG, setLang, longDate, t } from './i18n.js';
 
 const root = document.getElementById('root');
 const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
@@ -9,10 +10,11 @@ const api = async (path, opts = {}) => {
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fisio' }, body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (data && data.lang) await setLang(data.lang, { currency: data.currency }); // página do paciente: idioma da clínica
   if (!res.ok) throw Object.assign(new Error(data.error || 'Não foi possível carregar. Tente novamente.'), { status: res.status });
   return data;
 };
-const fmtLong = (d) => { const x = new Date(`${d}T12:00`); return `${WEEKDAYS[x.getDay()]}, ${x.getDate()} de ${MONTHS[x.getMonth()].toLowerCase()}`; };
+const fmtLong = (d) => { if (LANG !== 'pt') return longDate(d); const x = new Date(`${d}T12:00`); return `${WEEKDAYS[x.getDay()]}, ${x.getDate()} de ${MONTHS[x.getMonth()].toLowerCase()}`; };
 
 async function main() {
   let info;
@@ -20,7 +22,7 @@ async function main() {
     root.replaceChildren(h('div', { class: 'bk-card bk-done' }, h('div', { class: 'bk-logo' }, icon('calendar', 26)), h('h1', { style: { fontSize: '20px' } }, 'Agendamento indisponível'), h('p', { class: 'bk-empty' }, e.message)));
     return;
   }
-  document.title = `Agendar — ${info.clinic}`;
+  document.title = tr(`Agendar — ${info.clinic}`);
   const st = { prof: info.professionals.length === 1 ? info.professionals[0] : null, days: null, day: null, time: null };
   const profBox = h('div', { class: 'bk-pros' });
   const dayBox = h('div'); const slotBox = h('div'); const formBox = h('div');
@@ -77,7 +79,7 @@ async function main() {
         if (err.status === 409) { st.time = null; loadDays(); }
       }
     } },
-    h('div', { class: 'bk-summary' }, h('b', null, `${fmtLong(st.day)} às ${st.time}`), ` com ${st.prof.name} · ${info.slot_minutes} min`),
+    h('div', { class: 'bk-summary' }, h('b', null, `${fmtLong(st.day)} às ${st.time}`), ` ${t('com {0} · {1} min', st.prof.name, info.slot_minutes)}`),
     h('label', { class: 'field' }, h('span', null, 'Nome completo'), f.name),
     h('label', { class: 'field' }, h('span', null, 'Telefone / WhatsApp'), f.phone),
     h('label', { class: 'field' }, h('span', null, 'E-mail'), f.email),
@@ -92,7 +94,7 @@ async function main() {
     const ok = status === 'aceito';
     root.replaceChildren(head, h('div', { class: 'bk-card bk-done' }, h('div', { class: 'bk-logo' }, icon('check', 28)),
       h('h1', { style: { fontSize: '20px', margin: '0 0 8px' } }, ok ? 'Agendamento confirmado!' : 'Pedido enviado!'),
-      h('p', { style: { margin: '0 0 6px' } }, h('b', null, `${fmtLong(st.day)} às ${st.time}`), ` com ${st.prof.name}`),
+      h('p', { style: { margin: '0 0 6px' } }, h('b', null, `${fmtLong(st.day)} às ${st.time}`), ` ${t('com {0}', st.prof.name)}`),
       h('p', { class: 'bk-empty' }, ok ? (email ? 'Enviamos a confirmação para o seu e-mail.' : 'Anote o horário. Se não puder comparecer, avise a clínica.')
         : `A clínica vai confirmar o horário${email ? ' e você receberá um e-mail' : ''}. Se precisar, entre em contato${info.phone ? ` pelo ${info.phone}` : ''}.`)),
     foot());

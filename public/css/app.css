@@ -409,7 +409,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .install-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px dashed rgba(6,214,160,.3); background: transparent; color: var(--sidebar-text); font: inherit; font-weight: 500; cursor: pointer; }
 .install-btn:hover { background: rgba(6,214,160,.06); color: #fff; }
 .install-btn[hidden], .auth-install .btn[hidden] { display: none; }
-.auth-install { display: flex; justify-content: center; margin-top: 14px; }
+.auth-install { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.lang-pick { width: auto; min-width: 130px; padding: 6px 30px 6px 10px; font-size: 13px; }
+.lang-pick-inline { width: auto; min-width: 160px; }
 .offline-banner { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: #0C4137; border: 1px solid #0C4137; color: #fff; font-size: 13px; box-shadow: var(--shadow-lg); }
 .offline-banner[hidden] { display: none; }
 @media (display-mode: standalone) {

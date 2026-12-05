@@ -1,11 +1,13 @@
 import { h, icon, toast, buildForm, badge, fmtDate, empty, LABELS, confirmDialog, modal, today, ymd, money, MONTHS, downloadFile, debounce, csvCell } from '../ui.js';
 import { recvStatus, requestPayLink } from './paylink.js';
 import { get, post, put, del, qs } from '../api.js';
-import { state, go, openPrint, isClinical } from '../state.js';
+import { state, go, openPrint, isClinical, isBR } from '../state.js';
 import { barChart } from '../charts.js';
 
 const refresh = () => dispatchEvent(new Event('fisio:refresh'));
-const METHOD_OPTS = Object.entries(LABELS.method);
+// Pix só existe no Brasil
+const METHOD_OPTS_ALL = Object.entries(LABELS.method);
+const methodOpts = () => METHOD_OPTS_ALL.filter(([k]) => k !== 'pix' || isBR());
 
 // ======================= Modais =======================
 export async function chargeModal(charge = {}, patientId) {
@@ -17,7 +19,7 @@ export async function chargeModal(charge = {}, patientId) {
     { key: 'amount', label: 'Valor (R$)', type: 'number', step: '0.01', min: 0, required: true },
     { key: 'due_date', label: 'Vencimento', type: 'date', required: true },
     isNew ? { key: 'status', label: 'Situação', type: 'select', options: [['pendente', 'Pendente (a receber)'], ['pago', 'Já recebido']], empty: false } : null,
-    isNew ? { key: 'method', label: 'Forma de pagamento (se recebido)', type: 'select', options: METHOD_OPTS } : null,
+    isNew ? { key: 'method', label: 'Forma de pagamento (se recebido)', type: 'select', options: methodOpts() } : null,
     isNew ? { key: 'paid_at', label: 'Data do recebimento', type: 'date' } : null,
     { key: 'professional_id', label: 'Profissional que recebe', type: 'select', options: state.professionals.map((p) => [p.id, p.name]), emptyLabel: '— Não definido —' },
     { key: 'notes', label: 'Observações', type: 'textarea', rows: 2 },
@@ -37,10 +39,10 @@ export async function chargeModal(charge = {}, patientId) {
 export function payModal(c) {
   const form = buildForm([
     { key: 'paid_at', label: 'Data do pagamento', type: 'date', required: true },
-    { key: 'method', label: 'Forma de pagamento', type: 'select', options: METHOD_OPTS, required: true },
-    { key: 'payer_name', label: 'Nome do pagador (se diferente do paciente)', span: true, help: 'Para o Carnê-Leão, informe o CPF de quem efetivamente pagou (ex.: responsável legal).' },
-    { key: 'payer_cpf', label: 'CPF do pagador', mask: 'cpf' },
-  ], { paid_at: today(), method: 'pix' });
+    { key: 'method', label: 'Forma de pagamento', type: 'select', options: methodOpts(), required: true },
+    { key: 'payer_name', label: 'Nome do pagador (se diferente do paciente)', span: true, help: isBR() ? 'Para o Carnê-Leão, informe o CPF de quem efetivamente pagou (ex.: responsável legal).' : undefined },
+    isBR() ? { key: 'payer_cpf', label: 'CPF do pagador', mask: 'cpf' } : null,
+  ].filter(Boolean), { paid_at: today(), method: isBR() ? 'pix' : 'cartao_credito' });
   const m = modal({ title: `Registrar pagamento — ${money(c.amount)}`, body: h('div', { class: 'stack' }, h('div', { class: 'muted' }, `${c.patient_name || ''} · ${c.description}`), form), actions: [
     h('button', { class: 'btn primary', onclick: async () => {
       if (!form.validate()) return;
@@ -55,7 +57,7 @@ export function payModal(c) {
 async function chargeActions(c) {
   const items = [];
   if (c.status === 'pendente') items.push(h('button', { class: 'btn sm primary', onclick: (e) => { e.stopPropagation(); payModal(c); } }, 'Receber'));
-  if (c.status === 'pendente' && (await recvStatus()).connected) items.push(h('button', { class: 'btn sm', title: 'Link para o paciente pagar com Pix', onclick: (e) => { e.stopPropagation(); requestPayLink(c.id); } }, c.pay_url ? 'Link enviado' : 'Link de pagamento'));
+  if (c.status === 'pendente' && isBR() && (await recvStatus()).connected) items.push(h('button', { class: 'btn sm', title: 'Link para o paciente pagar com Pix', onclick: (e) => { e.stopPropagation(); requestPayLink(c.id); } }, c.pay_url ? 'Link enviado' : 'Link de pagamento'));
   if (c.status === 'pago') items.push(h('button', { class: 'btn sm', title: 'Recibo', onclick: (e) => { e.stopPropagation(); openPrint('recibo', { id: c.id }); } }, icon('receipt', 14), 'Recibo'));
   return items;
 }
@@ -72,7 +74,7 @@ function chargeMenu(c) {
     c.status !== 'pago' && isClinical() ? h('button', { class: 'btn ghost', style: { color: 'var(--danger)' }, onclick: () => confirmDialog('Excluir este lançamento?', { danger: true, okLabel: 'Excluir' }).then((ok) => ok && act(() => del(`/charges/${c.id}`))) }, icon('trash', 15), 'Excluir') : null,
     h('button', { class: 'btn', onclick: () => { close(); chargeModal(c); } }, icon('edit', 15), 'Editar'),
     c.status === 'pago' ? h('button', { class: 'btn', onclick: () => openPrint('recibo', { id: c.id }) }, icon('receipt', 15), 'Recibo') : null,
-    c.status === 'pendente' ? h('button', { class: 'btn', onclick: () => { close(); requestPayLink(c.id); } }, 'Link de pagamento (Pix)') : null,
+    c.status === 'pendente' && isBR() ? h('button', { class: 'btn', onclick: () => { close(); requestPayLink(c.id); } }, 'Link de pagamento (Pix)') : null,
     c.status === 'pendente' ? h('button', { class: 'btn primary', onclick: () => { close(); payModal(c); } }, 'Registrar pagamento') : null,
   ] });
 }
@@ -101,7 +103,7 @@ async function chargesTable(rows, { showPatient = true } = {}) {
 const TABS = [['lancamentos', 'Lançamentos'], ['pendentes', 'Pendentes'], ['pacotes', 'Pacotes'], ['precos', 'Valores e pacotes'], ['relatorio', 'Relatório de receitas'], ['carneleao', 'Carnê-Leão']];
 
 export async function financePage(view, [tab = 'lancamentos']) {
-  const tabs = TABS.filter((t) => t[0] !== 'carneleao' || isClinical());
+  const tabs = TABS.filter((t) => t[0] !== 'carneleao' || (isClinical() && isBR()));
   const body = h('div');
   view.append(
     h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Financeiro'), h('p', null, 'Módulo independente do prontuário clínico: valores, pacotes, pagamentos e receitas.')),

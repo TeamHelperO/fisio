@@ -1,6 +1,6 @@
-import { h, icon, toast, buildForm, badge, fmtDate, fmtDT, age, empty, debounce, LABELS, confirmDialog, modal, today } from '../ui.js';
+import { tr, h, icon, toast, buildForm, badge, fmtDate, fmtDT, age, empty, debounce, LABELS, confirmDialog, modal, today } from '../ui.js';
 import { get, post, put, del, qs } from '../api.js';
-import { go, back, openPrint } from '../state.js';
+import { go, back, openPrint, isBR } from '../state.js';
 import { SCHEMAS, fieldValue, EVOLUCAO, schemaFor, AREA_OPTIONS, areaLabel } from '../schemas.js';
 
 // Une os campos de vários registros (cada um pode ter uma área diferente)
@@ -227,7 +227,7 @@ export async function recordEditPage(view, params) {
   const personal = type === 'anamnese' ? h('div', { class: 'card', style: { marginBottom: '16px' } },
     h('div', { class: 'card-head' }, h('h3', null, 'Dados pessoais do paciente'), h('a', { class: 'btn sm ghost', href: `#/pacientes/${p.id}/editar` }, 'Editar cadastro')),
     h('div', { class: 'card-body' }, h('div', { class: 'tl-grid', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', marginTop: 0 } },
-      [['Nome', p.name], ['Idade', p.birth_date ? `${age(p.birth_date)} anos (${fmtDate(p.birth_date)})` : '—'], ['CPF', p.cpf || '—'], ['Telefone', p.phone || '—'], ['Profissão', p.profession || '—'], ['Endereço', p.address || '—'], ['Contato de emergência', [p.emergency_name, p.emergency_phone].filter(Boolean).join(' — ') || '—']]
+      [['Nome', p.name], ['Idade', p.birth_date ? `${age(p.birth_date)} anos (${fmtDate(p.birth_date)})` : '—'], ...(isBR() || p.cpf ? [['CPF', p.cpf || '—']] : []), ['Telefone', p.phone || '—'], ['Profissão', p.profession || '—'], ['Endereço', p.address || '—'], ['Contato de emergência', [p.emergency_name, p.emergency_phone].filter(Boolean).join(' — ') || '—']]
         .map(([k, v]) => h('div', null, h('b', null, k), h('span', null, v)))))) : null;
 
   view.append(
@@ -278,7 +278,7 @@ export async function evolutionsTab(body, p) {
   if (!rows.length) { body.append(h('div', { class: 'card' }, empty('Nenhuma evolução registrada.', addBtn))); return; }
   const selected = new Set();
   const cmpBtn = h('button', { class: 'btn', disabled: true, onclick: () => compare(rows.filter((r) => selected.has(r.id))) }, icon('columns', 16), 'Comparar selecionadas');
-  const updateBtn = () => { cmpBtn.disabled = selected.size < 2; cmpBtn.lastChild.textContent = selected.size ? `Comparar (${selected.size})` : 'Comparar selecionadas'; };
+  const updateBtn = () => { cmpBtn.disabled = selected.size < 2; cmpBtn.lastChild.textContent = tr(selected.size ? `Comparar (${selected.size})` : 'Comparar selecionadas'); };
   const highlights = ['queixa', 'exercicios', 'tecnicas', 'series_repeticoes', 'resposta', 'evolucao', 'intercorrencias', 'orientacoes'];
   const fieldsByKey = Object.fromEntries(unionFields('evolucao', rows).map((f) => [f.key, f]));
   const baseKeys = new Set(EVOLUCAO.map((f) => f.key));

@@ -1,6 +1,7 @@
 // Configurações → WhatsApp: conexão por QR Code, confirmação + boas-vindas ao agendar,
 // lembretes automáticos (horários fixos ou 48h/24h/3h/1h antes) e confirmação SIM/NÃO
 import { h, icon, toast, confirmDialog, fmtDT } from '../ui.js';
+import { LOCALE } from '../i18n.js';
 import { get, post, put } from '../api.js';
 
 const LABEL = { 48: '48 horas antes', 24: '24 horas antes', 3: '3 horas antes', 1: '1 hora antes' };
@@ -61,7 +62,7 @@ function connectionCard(st, body) {
     try { await put('/whatsapp/label', { label: v }); toast('Nome atualizado'); reload(); } catch (e) { toast(e.message, 'error'); }
   };
   if (st.connected) {
-    const since = st.connected_at ? new Date(st.connected_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
+    const since = st.connected_at ? new Date(st.connected_at).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
     const avatar = h('div', { class: 'wa-avatar', html: AVATAR_SVG }, h('span', { class: 'wa-check', html: CHECK_SVG, title: 'Verificado' }));
     // foto do perfil do WhatsApp (se o número tiver uma e ela for pública)
     get('/whatsapp/photo').then(({ photo }) => {

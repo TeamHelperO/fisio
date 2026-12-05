@@ -1,5 +1,6 @@
 // Página pública de assinatura: /assinar/<código>. O paciente lê o documento, digita o nome e assina com o dedo.
-import { h, icon, toast } from './ui.js';
+import { tr, h, icon, toast } from './ui.js';
+import { setLang, LANG } from './i18n.js';
 
 const root = document.getElementById('root');
 const token = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
@@ -9,6 +10,7 @@ const api = async (body) => {
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fisio' }, body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (data && data.lang) await setLang(data.lang, { currency: data.currency }); // página do paciente: idioma da clínica
   if (!res.ok) throw new Error(data.error || 'Não foi possível carregar. Tente novamente.');
   return data;
 };
@@ -54,7 +56,7 @@ async function main() {
   if (!token) return message('Link incompleto', 'Abra o link exatamente como foi enviado pela clínica.');
   let d;
   try { d = await api(); } catch (e) { return message('Link indisponível', e.message, 'alert'); }
-  document.title = `Assinar — ${d.clinic}`;
+  document.title = tr(`Assinar — ${d.clinic}`);
   if (d.status === 'assinado') return message('Documento já assinado', `"${d.title}" foi assinado em ${d.signed_at.slice(8, 10)}/${d.signed_at.slice(5, 7)}/${d.signed_at.slice(0, 4)}. Não é preciso fazer mais nada.`, 'check');
   if (d.status === 'cancelado') return message('Link cancelado', 'A clínica cancelou este pedido de assinatura. Se precisar, peça um novo link.', 'alert');
   if (d.status === 'expirado') return message('Link expirado', 'Este link de assinatura venceu. Peça um novo link à clínica.', 'clock');
@@ -80,7 +82,7 @@ async function main() {
     } },
     h('h2', { style: { margin: 0 } }, 'Assinatura'),
     h('label', { class: 'field' }, h('span', null, 'Seu nome completo'), name),
-    h('label', { class: 'field' }, h('span', null, 'CPF'), cpf),
+    LANG === 'pt' ? h('label', { class: 'field' }, h('span', null, 'CPF'), cpf) : null,
     h('div', null, h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '6px' } }, h('span', { style: { fontSize: '13px', fontWeight: 600 } }, 'Assine com o dedo no quadro'),
       h('button', { type: 'button', class: 'btn sm ghost', onclick: () => pad.clear() }, 'Limpar')), pad.el),
     h('label', { class: 'bk-consent' }, agree, h('span', null, 'Li o documento acima e concordo com o seu conteúdo. Sei que esta assinatura eletrônica tem a mesma validade da assinatura no papel e que serão registrados data, hora, endereço IP e navegador.')),

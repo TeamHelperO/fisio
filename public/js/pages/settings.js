@@ -1,6 +1,7 @@
-import { h, icon, toast, buildForm, badge, fmtDT, empty, LABELS, modal, confirmDialog, money, downloadFile, csvCell } from '../ui.js';
+import { h, langPicker, icon, toast, buildForm, badge, fmtDT, empty, LABELS, modal, confirmDialog, money, downloadFile, csvCell } from '../ui.js';
+import { LOCALE, LANGS } from '../i18n.js';
 import { get, post, put, qs } from '../api.js';
-import { state, isAdmin, reloadSettings } from '../state.js';
+import { state, isAdmin, reloadSettings, isBR } from '../state.js';
 import { recebimentosTab } from './paylink.js';
 import { portalSettingsTab } from './portal.js';
 import { whatsappTab } from './whatsapp.js';
@@ -12,7 +13,7 @@ const refresh = () => dispatchEvent(new Event('fisio:refresh'));
 
 export async function settingsPage(view, [tab], query) {
   const tabs = [['perfil', 'Profissional e clínica', true], ['usuarios', 'Usuários e acesso', true], ['seguranca', 'Minha conta'], ['lgpd', 'LGPD', true], ['agendamento', 'Agendamento online', true], ['recebimentos', 'Recebimentos', true], ['portal', 'Portal do paciente', true], ['whatsapp', 'WhatsApp', true], ['assinatura', 'Assinatura e dados', true], ['indique', 'Indique e ganhe', true], ['auditoria', 'Registro de alterações', true]]
-    .filter((t) => (!t[2] || isAdmin()) && (t[0] !== 'indique' || state.clinic?.affiliate_program));
+    .filter((t) => (!t[2] || isAdmin()) && (t[0] !== 'indique' || (state.clinic?.affiliate_program && isBR())) && (t[0] !== 'recebimentos' || isBR()));
   tab = tab || tabs[0][0];
   const body = h('div');
   view.append(h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Configurações'), h('p', null, 'Dados do profissional, usuários, segurança, privacidade e assinatura.'))),
@@ -22,23 +23,31 @@ export async function settingsPage(view, [tab], query) {
   await T[tab](body, query);
 }
 
+const CURRENCIES = [['BRL', 'R$ — Real'], ['USD', 'US$ — US Dollar'], ['EUR', '€ — Euro'], ['GBP', '£ — Pound sterling'], ['PLN', 'zł — Złoty'], ['CAD', 'CA$ — Canadian dollar'], ['AUD', 'A$ — Australian dollar']];
 async function perfil(body) {
   const form = buildForm([
     { type: 'section', label: 'Identificação nos documentos' },
     { key: 'professional_name', label: 'Nome do profissional responsável', span: true },
     { key: 'crefito', label: 'CREFITO' },
-    { key: 'professional_cpf', label: 'CPF do profissional', mask: 'cpf', help: 'Exibido nos recibos (exigido para dedução no IR do paciente).' },
+    isBR() ? { key: 'professional_cpf', label: 'CPF do profissional', mask: 'cpf', help: 'Exibido nos recibos (exigido para dedução no IR do paciente).' } : null,
     { key: 'clinic_name', label: 'Nome da clínica / consultório (opcional)', span: true },
     { key: 'phone', label: 'Telefone', type: 'intlphone' },
     { key: 'email', label: 'E-mail', type: 'email' },
     { key: 'address', label: 'Endereço', span: true },
     { key: 'city', label: 'Cidade/UF (para local e data nos documentos)' },
     { key: 'timezone', label: 'Fuso horário da clínica', type: 'select', options: Object.entries(await get('/timezones')), empty: false, help: 'Usado para "hoje", agenda e datas dos registros.' },
-  ], state.settings);
+    { key: 'clinic_lang', label: 'Idioma da clínica', type: 'select', options: Object.entries(LANGS), empty: false, help: 'Usado nas mensagens e e-mails enviados aos pacientes e na página de agendamento.' },
+    { key: 'currency', label: 'Moeda', type: 'select', options: CURRENCIES, empty: false },
+  ].filter(Boolean), { ...state.settings, clinic_lang: state.clinic?.lang || 'pt', currency: state.clinic?.currency || 'BRL' });
   body.append(h('div', { class: 'card' }, h('div', { class: 'card-body stack' }, form,
     h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn primary', onclick: async () => {
       if (!form.validate()) return;
-      try { await put('/settings', form.getValues()); await reloadSettings(); toast('Configurações salvas'); } catch (e) { toast(e.message, 'error'); }
+      const v = form.getValues();
+      const changedRegion = v.clinic_lang !== (state.clinic?.lang || 'pt') || v.currency !== (state.clinic?.currency || 'BRL');
+      try {
+        await put('/settings', v); await reloadSettings(); toast('Configurações salvas');
+        if (changedRegion) setTimeout(() => location.reload(), 600); // idioma/moeda da clínica: recarrega para aplicar em tudo
+      } catch (e) { toast(e.message, 'error'); }
     } }, icon('check', 16), 'Salvar')))));
 }
 
@@ -113,7 +122,9 @@ async function seguranca(body) {
           'Proteções contra XSS, CSRF e clickjacking (cabeçalhos de segurança)'].map((t) => h('li', null, t)))))),
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Comunicação')), h('div', { class: 'card-body' },
       h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, mkBox, h('span', null, 'Receber novidades, dicas e ofertas da Fision por e-mail. ', h('small', null, 'Avisos sobre a sua conta e a assinatura continuam sendo enviados.'))))),
-    waCard,
+    isBR() ? waCard : null,
+    h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Idioma do sistema')), h('div', { class: 'card-body row', style: { flexWrap: 'wrap', gap: '12px' } },
+      h('span', { class: 'grow' }, 'Idioma das telas para você neste navegador.'), langPicker('lang-pick-inline'))),
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Tutorial')), h('div', { class: 'card-body row', style: { flexWrap: 'wrap', gap: '12px' } },
       h('span', { class: 'grow' }, 'Rever o tour pelas principais telas do sistema.'),
       h('button', { class: 'btn', onclick: () => import('../tour.js').then((m) => m.startTour()) }, 'Ver tutorial'))));
@@ -153,7 +164,7 @@ async function assinatura(body, query) {
     }
   }
   const a = info.access;
-  const fmt = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');
+  const fmt = (d) => (d ? new Date(d).toLocaleDateString(LOCALE) : '—');
   const goTo = async (path, btn) => {
     btn.disabled = true;
     try { const r = await post(path); location.href = r.url; } catch (e) { toast(e.message, 'error'); btn.disabled = false; }
@@ -168,7 +179,7 @@ async function assinatura(body, query) {
   else if (a.reason === 'trial') status = [pill('blue', 'Teste grátis'), ` ${a.trial_days_left} dia(s) restante(s), até ${fmt(info.trial_ends_at)}`];
   else status = pill('gray', a.reason === 'trial_ended' ? 'Teste grátis encerrado' : `Assinatura ${(SUB_STATUS[info.subscription_status] || 'inativa').toLowerCase()}`);
 
-  const both = info.providers?.stripe && info.providers?.mercadopago;
+  const both = info.providers?.stripe && info.providers?.mercadopago && isBR();
   const subBtn = h('button', { class: 'btn primary' }, icon('wallet', 16), both ? 'Assinar com cartão (Stripe)' : 'Assinar a Fision');
   subBtn.onclick = () => goTo('/billing/checkout', subBtn);
   const mpBtn = h('button', { class: `btn ${both ? '' : 'primary'}` }, icon('wallet', 16), 'Assinar com Mercado Pago');
@@ -205,7 +216,7 @@ async function assinatura(body, query) {
       a.mode === 'readonly' ? h('div', { class: 'notice' }, icon('alert'), 'Enquanto a assinatura não estiver ativa, os dados ficam disponíveis apenas para consulta e exportação.') : null,
       !info.billing_enabled ? h('div', { class: 'notice info' }, icon('clock'), 'A assinatura on-line ainda não foi liberada nesta instalação.') : null,
       h('div', { class: 'row' },
-        !subscribed && info.providers?.mercadopago ? mpBtn : null,
+        !subscribed && info.providers?.mercadopago && isBR() ? mpBtn : null,
         !subscribed && info.providers?.stripe ? subBtn : null,
         info.providers?.stripe && provider !== 'mercadopago' && (subscribed || info.subscription_status) ? portalBtn : null,
         info.providers?.mercadopago && provider === 'mercadopago' && subscribed ? mpCancelBtn : null),

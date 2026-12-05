@@ -1,7 +1,7 @@
-import { h, icon, toast, buildForm, badge, fmtDate, fmtDT, age, empty, debounce, LABELS, confirmDialog, modal, downloadFile, today } from '../ui.js';
+import { tr, h, icon, toast, buildForm, badge, fmtDate, fmtDT, age, empty, debounce, LABELS, confirmDialog, modal, downloadFile, today, money } from '../ui.js';
 import { portalModal, diaryCard } from './portal.js';
 import { get, post, put, del, qs } from '../api.js';
-import { state, go, back, isClinical, isAdmin, openPrint } from '../state.js';
+import { state, go, back, isClinical, isAdmin, openPrint, isBR } from '../state.js';
 import { recordTab, evolutionsTab, painSeries } from './records.js';
 import { patientAppointments } from './agenda.js';
 import { patientFinance } from './finance.js';
@@ -19,7 +19,7 @@ export async function patientsPage(view, _p, query) {
   const countEl = h('span', { class: 'muted' });
   async function load() {
     const rows = await get('/patients' + qs({ q: term, status }));
-    countEl.textContent = `${rows.length} paciente(s)`;
+    countEl.textContent = tr(`${rows.length} paciente(s)`);
     if (!rows.length) { tbody.replaceChildren(h('tr', null, h('td', { colSpan: 7 }, empty(term || status ? 'Nenhum paciente encontrado com esses filtros.' : 'Nenhum paciente cadastrado ainda.')))); return; }
     tbody.replaceChildren(...rows.map((p) => h('tr', { class: 'click', onclick: () => go(`#/pacientes/${p.id}`) },
       h('td', null, h('b', null, p.name), h('div', { class: 'muted', style: { fontSize: '12px' } }, p.birth_date ? `${age(p.birth_date)} anos` : '', p.cpf ? ` · ${p.cpf}` : '')),
@@ -30,7 +30,7 @@ export async function patientsPage(view, _p, query) {
       h('td', { class: 'hide-sm nowrap' }, p.next_visit ? fmtDT(p.next_visit) : '—'),
       h('td', { class: 'hide-sm' }, p.consent ? h('span', { class: 'badge green', title: 'Consentimento LGPD registrado' }, 'LGPD ✓') : h('span', { class: 'badge amber', title: 'Consentimento LGPD pendente' }, 'Pendente')))));
   }
-  const search = h('input', { class: 'input', placeholder: 'Buscar por nome, CPF ou telefone', oninput: debounce((e) => { term = e.target.value.trim(); load(); }) });
+  const search = h('input', { class: 'input', placeholder: isBR() ? 'Buscar por nome, CPF ou telefone' : 'Buscar por nome ou telefone', oninput: debounce((e) => { term = e.target.value.trim(); load(); }) });
   const sel = h('select', { class: 'input', style: { width: 'auto' }, onchange: (e) => { status = e.target.value; load(); } },
     h('option', { value: '' }, 'Todas as situações'), Object.entries(LABELS.status).map(([k, v]) => h('option', { value: k, selected: k === status }, v)));
   view.append(
@@ -50,15 +50,15 @@ export const PATIENT_FIELDS = () => [
   { type: 'section', label: 'Identificação' },
   { key: 'name', label: 'Nome completo', required: true, span: true },
   { key: 'birth_date', label: 'Data de nascimento', type: 'date' },
-  { key: 'cpf', label: 'CPF', mask: 'cpf', placeholder: '000.000.000-00' },
-  { key: 'phone', label: 'Telefone / WhatsApp', mask: 'phone', placeholder: '(00) 00000-0000' },
+  isBR() ? { key: 'cpf', label: 'CPF', mask: 'cpf', placeholder: '000.000.000-00' } : null,
+  isBR() ? { key: 'phone', label: 'Telefone / WhatsApp', mask: 'phone', placeholder: '(00) 00000-0000' } : { key: 'phone', label: 'Telefone / WhatsApp', type: 'intlphone' },
   { key: 'email', label: 'E-mail', type: 'email' },
   { key: 'address', label: 'Endereço', span: true, placeholder: 'Rua, número, bairro, cidade/UF, CEP' },
   { key: 'profession', label: 'Profissão' },
   { key: 'first_visit', label: 'Data do primeiro atendimento', type: 'date' },
   { type: 'section', label: 'Contato de emergência' },
   { key: 'emergency_name', label: 'Nome / parentesco' },
-  { key: 'emergency_phone', label: 'Telefone', mask: 'phone' },
+  { key: 'emergency_phone', label: 'Telefone', mask: isBR() ? 'phone' : undefined },
   { type: 'section', label: 'Acompanhamento' },
   { key: 'status', label: 'Situação', type: 'select', options: Object.entries(LABELS.status), empty: false, default: 'avaliacao' },
   { key: 'professional_id', label: 'Fisioterapeuta responsável', type: 'select', options: profOptions(), emptyLabel: '— Não definido —' },
@@ -67,7 +67,7 @@ export const PATIENT_FIELDS = () => [
 
 export async function patientFormPage(view, [id]) {
   const p = id ? await get(`/patients/${id}`) : { first_visit: today(), professional_id: state.user.role !== 'recepcao' ? state.user.id : '' };
-  const form = buildForm(PATIENT_FIELDS(), p);
+  const form = buildForm(PATIENT_FIELDS().filter(Boolean), p);
   const consentBox = !id ? h('label', { class: 'check', style: { borderRadius: '8px', padding: '10px 12px' } }, h('input', { type: 'checkbox', id: 'consent-now' }),
     h('span', null, 'O paciente assinou o Termo de Consentimento LGPD (registrar agora)')) : null;
   const save = async () => {
@@ -137,11 +137,11 @@ export async function patientPage(view, [id, tab = 'resumo']) {
 }
 
 async function summaryTab(body, p) {
-  const dl = (pairs) => h('dl', { class: 'dl' }, pairs.filter(([, v]) => v).map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
+  const dl = (pairs) => h('dl', { class: 'dl' }, pairs.filter((p) => p && p[1]).map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
   const cards = [
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Dados cadastrais')),
       h('div', { class: 'card-body' }, dl([
-        ['Nome completo', p.name], ['Data de nascimento', p.birth_date && `${fmtDate(p.birth_date)} (${age(p.birth_date)} anos)`], ['CPF', p.cpf],
+        ['Nome completo', p.name], ['Data de nascimento', p.birth_date && `${fmtDate(p.birth_date)} (${age(p.birth_date)} anos)`], isBR() || p.cpf ? ['CPF', p.cpf] : null,
         ['Telefone / WhatsApp', p.phone], ['E-mail', p.email], ['Endereço', p.address], ['Profissão', p.profession],
         ['Contato de emergência', [p.emergency_name, p.emergency_phone].filter(Boolean).join(' — ')], ['Primeiro atendimento', p.first_visit && fmtDate(p.first_visit)],
         ['Cadastrado em', fmtDT(p.created_at.replace(' ', 'T'))], ['Observações', p.notes],
@@ -154,7 +154,7 @@ async function summaryTab(body, p) {
         isClinical() ? ['Evoluções registradas', String(p.counts.evolucao || 0)] : [],
         isClinical() ? ['Avaliações', String(p.counts.avaliacao || 0)] : [],
         ['Próximo atendimento', p.next ? fmtDT(p.next.start) : 'Nenhum agendado'],
-        ['Em aberto (financeiro)', p.counts.pendente ? p.counts.pendente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'Nada pendente'],
+        ['Em aberto (financeiro)', p.counts.pendente ? money(p.counts.pendente) : 'Nada pendente'],
         ['Consentimento LGPD', p.consent ? `Registrado em ${fmtDate(p.consent.accepted_at)} (v${p.consent.term_version})` : 'PENDENTE'],
       ]))),
   ];

@@ -94,6 +94,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
     [clinicId, userId, name || null, phone || null, number ? phoneKey(number) : null, mk, mk ? new Date() : null, mk ? null : (cur?.marketing ? new Date() : null), source || null, ag]);
   }
   async function onSignup(clinic, user, phone, marketing, trialDays) {
+    if ((clinic.lang || 'pt') !== 'pt') return; // o WhatsApp da Fision fala português: clínicas de fora não recebem
     try {
       await saveContact(clinic.id, user.id, user.name, phone, { marketing, agenda: false, source: 'cadastro' });
       const a = await account();
@@ -131,7 +132,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
 
     // agenda do dia: de manhã (das 5h às 11h no fuso da clínica), uma vez por dia
     if (cfg.agenda.on) {
-      const rows = await sql.unsafe('SELECT w.*, c.timezone FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id WHERE w.agenda AND w.phone IS NOT NULL ORDER BY w.clinic_id, w.user_id');
+      const rows = await sql.unsafe('SELECT w.*, c.timezone FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id WHERE w.agenda AND w.phone IS NOT NULL AND c.lang = $$pt$$ ORDER BY w.clinic_id, w.user_id');
       for (const c of rows) {
         if (late()) return out;
         const lp = localParts(now, c.timezone); const hour = Number(lp.hour);
@@ -153,7 +154,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
     // vai para quem se cadastrou com WhatsApp, mesmo sem aceitar novidades; não vai para quem respondeu SAIR
     if (cfg.checkin.on) {
       const rows = await sql.unsafe(`SELECT DISTINCT ON (w.phone_key) w.*, c.timezone FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id
-        WHERE w.phone_key IS NOT NULL AND w.marketing_revoked_at IS NULL AND c.subscription_status IS NULL AND c.manual_access IS NULL
+        WHERE w.phone_key IS NOT NULL AND w.marketing_revoked_at IS NULL AND c.subscription_status IS NULL AND c.manual_access IS NULL AND c.lang = 'pt'
           AND c.created_at <= to_timestamp($1) - interval '3 days' AND c.created_at > to_timestamp($1) - interval '6 days' AND c.trial_ends_at > to_timestamp($1)
         ORDER BY w.phone_key, w.clinic_id, w.user_id`, [now / 1000]);
       for (const c of rows) {
@@ -172,7 +173,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
 
     // lembretes de remarketing: só quem aceitou; das 9h às 20h; no máximo 1 por número a cada ~20 h
     const contacts = await sql.unsafe(`SELECT DISTINCT ON (w.phone_key) w.*, c.name clinic_name, c.timezone FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id
-      WHERE w.marketing AND w.phone_key IS NOT NULL ORDER BY w.phone_key, w.clinic_id, w.user_id`);
+      WHERE w.marketing AND w.phone_key IS NOT NULL AND c.lang = 'pt' ORDER BY w.phone_key, w.clinic_id, w.user_id`);
     for (const c of contacts) {
       if (late()) return out;
       const hour = Number(localParts(now, c.timezone).hour);
@@ -210,7 +211,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
   // ---------- campanhas ----------
   async function audience(aud) {
     const rows = await db().unsafe(`SELECT DISTINCT ON (w.phone_key) w.*, c.name clinic_name FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id
-      WHERE w.marketing AND w.phone_key IS NOT NULL ORDER BY w.phone_key, w.clinic_id, w.user_id`);
+      WHERE w.marketing AND w.phone_key IS NOT NULL AND c.lang = 'pt' ORDER BY w.phone_key, w.clinic_id, w.user_id`);
     const out = [];
     for (const r of rows) {
       if (aud === 'todos') { out.push(r); continue; }
