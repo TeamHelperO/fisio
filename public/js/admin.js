@@ -306,7 +306,7 @@ async function whatsapp(view) {
     kpi('Conexão', (tones[d.state] || tones.close)[1], 'phone', d.phone ? `+${d.phone}` : 'nenhum número conectado', d.state === 'open' ? 'good' : 'warn'),
     kpi('Aceitaram novidades', d.counts.marketing, 'check', `de ${d.counts.total} com WhatsApp cadastrado`, 'good'),
     kpi('Agenda do dia ativada', d.counts.agenda, 'calendar', 'fisioterapeutas que pediram'),
-    kpi('Enviadas em 30 dias', (s30.boas_vindas || 0) + (s30.agenda || 0) + (s30.lembretes || 0) + (s30.campanhas || 0), 'send', `boas-vindas ${s30.boas_vindas || 0} · agenda ${s30.agenda || 0} · lembretes ${s30.lembretes || 0} · campanhas ${s30.campanhas || 0}`)));
+    kpi('Enviadas em 30 dias', (s30.boas_vindas || 0) + (s30.acompanhamento || 0) + (s30.agenda || 0) + (s30.lembretes || 0) + (s30.campanhas || 0), 'send', `boas-vindas ${s30.boas_vindas || 0} · 3º dia ${s30.acompanhamento || 0} · agenda ${s30.agenda || 0} · lembretes ${s30.lembretes || 0} · campanhas ${s30.campanhas || 0}`)));
 
   // conexão (QR Code)
   const connBody = h('div', { class: 'card-body stack' });
@@ -361,19 +361,20 @@ async function whatsapp(view) {
     return { on, text, el: h('div', { class: 'wa-block' }, h('label', { class: 'terms-check', style: { color: 'var(--text)', fontWeight: 600 } }, on, h('span', null, title)), h('small', { class: 'muted' }, when), text, vars(list)) };
   };
   const W = block('Boas-vindas a cada novo cadastro', 'Sai logo depois do cadastro para o WhatsApp informado (mensagem de serviço, para todos).', st.welcome, ['nome', 'clinica', 'dias', 'link']);
+  const CK = block('Acompanhamento no 3º dia de teste', 'Pergunta como está sendo usar o sistema e oferece suporte. Sai uma vez, entre 9h e 20h, para quem está no teste grátis (não vai para quem respondeu SAIR).', st.checkin, ['nome', 'clinica', 'dias', 'link']);
   const G = block('Agenda do dia', 'Todo dia de manhã, para quem ativou em Configurações → Minha conta. Só sai se houver atendimentos.', st.agenda, ['nome', 'data', 'agenda', 'total', 'clinica']);
   const AU = Object.fromEntries(Object.entries(st.auto).map(([k, cfg]) => [k, block(`Lembrete: ${d.auto_labels[k]}`, 'Só para quem aceitou receber novidades. Sai entre 9h e 20h, no máximo 1 lembrete por dia, com "responda SAIR" no final.', cfg, k === 'inactive' ? ['nome', 'clinica', 'dias', 'link'] : ['nome', 'clinica', 'link'])]));
   const saveMsgs = h('button', { class: 'btn primary' }, 'Salvar mensagens');
   saveMsgs.onclick = async () => {
     saveMsgs.disabled = true;
     try {
-      await put(A('/whatsapp/settings'), { welcome: { on: W.on.checked, text: W.text.value }, agenda: { on: G.on.checked, text: G.text.value },
+      await put(A('/whatsapp/settings'), { welcome: { on: W.on.checked, text: W.text.value }, checkin: { on: CK.on.checked, text: CK.text.value }, agenda: { on: G.on.checked, text: G.text.value },
         auto: Object.fromEntries(Object.entries(AU).map(([k, b]) => [k, { on: b.on.checked, text: b.text.value }])) });
       toast('Mensagens salvas');
     } catch (e) { toast(e.message, 'error'); }
     saveMsgs.disabled = false;
   };
-  view.append(h('div', { style: { height: '16px' } }), card('Mensagens automáticas', h('div', { class: 'card-body stack' }, W.el, G.el, ...Object.values(AU).map((b) => b.el), h('div', null, saveMsgs))));
+  view.append(h('div', { style: { height: '16px' } }), card('Mensagens automáticas', h('div', { class: 'card-body stack' }, W.el, CK.el, G.el, ...Object.values(AU).map((b) => b.el), h('div', null, saveMsgs))));
 
   // campanhas
   const cName = h('input', { class: 'input', maxlength: 120, placeholder: 'Ex.: Novidade: chat de suporte' });

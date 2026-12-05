@@ -17,6 +17,7 @@ const MAX_TEXT = 1500;
 const OPTOUT = '\n\n_Para não receber mais mensagens como esta, responda SAIR._';
 const DEFAULTS = {
   welcome: { on: true, text: 'Olá, {nome}! 👋 Seja muito bem-vindo(a) à Fision!\n\nA conta da {clinica} está pronta e você tem {dias} dias de teste grátis.\n\nPrecisa de ajuda para começar? Responda esta mensagem ou clique em "Suporte" dentro do sistema: tiramos suas dúvidas e podemos fazer a implantação junto com você.\n\nAcesse: {link}' },
+  checkin: { on: true, text: 'Oi, {nome}! Tudo bem? 😊 Já faz {dias} dias que a {clinica} está testando a Fision. Como está sendo usar o sistema?\n\nFicou alguma dúvida ou travou em alguma parte? É só responder esta mensagem que a gente te ajuda. Se quiser, fazemos a configuração junto com você.' },
   agenda: { on: true, text: 'Bom dia, {nome}! ☀️ Sua agenda de hoje, {data}:\n\n{agenda}\n\nBom trabalho!' },
   auto: {
     trial_last: { on: true, text: 'Oi, {nome}! Hoje é o último dia do teste grátis da {clinica} na Fision. Para continuar usando sem interrupção, assine aqui: {link}' },
@@ -53,7 +54,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
   function settingsOf(a) {
     let s = {}; try { s = a?.settings ? JSON.parse(a.settings) : {}; } catch { /* inválido */ }
     const auto = {}; for (const k of Object.keys(DEFAULTS.auto)) auto[k] = { ...DEFAULTS.auto[k], ...(s.auto?.[k] || {}) };
-    return { welcome: { ...DEFAULTS.welcome, ...(s.welcome || {}) }, agenda: { ...DEFAULTS.agenda, ...(s.agenda || {}) }, auto };
+    return { welcome: { ...DEFAULTS.welcome, ...(s.welcome || {}) }, checkin: { ...DEFAULTS.checkin, ...(s.checkin || {}) }, agenda: { ...DEFAULTS.agenda, ...(s.agenda || {}) }, auto };
   }
   const connected = (a) => !!(a && a.state === 'open' && evo.enabled());
 
@@ -119,7 +120,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
     });
   }
   async function sweep({ deadlineMs = 20000, now = Date.now() } = {}) {
-    const out = { agenda: 0, lembretes: 0, campanhas: 0, falhas: 0 };
+    const out = { agenda: 0, acompanhamento: 0, lembretes: 0, campanhas: 0, falhas: 0 };
     const anyHour = process.env.WA_PLATFORM_ANY_HOUR === '1'; // só nos testes: ignora as faixas de horário
     const a = await account();
     if (!connected(a)) return out;
@@ -145,6 +146,27 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
         const data = `${today.slice(8, 10)}/${today.slice(5, 7)}`;
         const text = fill(cfg.agenda.text, { nome: String(ag.name || '').split(' ')[0], data, agenda: ag.list, total: String(ag.n), clinica: clinic.name });
         if (count(await deliver(a, { ref, kind: 'agenda', clinicId: c.clinic_id, userId: c.user_id, phone: c.phone, text }), 'agenda')) await sleep(Math.min(gap(), 800)); // mensagem de serviço pedida pela pessoa: intervalo curto
+      }
+    }
+
+    // acompanhamento do 3º dia de teste: "como está sendo usar o sistema?" (mensagem de suporte, uma vez por pessoa)
+    // vai para quem se cadastrou com WhatsApp, mesmo sem aceitar novidades; não vai para quem respondeu SAIR
+    if (cfg.checkin.on) {
+      const rows = await sql.unsafe(`SELECT DISTINCT ON (w.phone_key) w.*, c.timezone FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id
+        WHERE w.phone_key IS NOT NULL AND w.marketing_revoked_at IS NULL AND c.subscription_status IS NULL AND c.manual_access IS NULL
+          AND c.created_at <= to_timestamp($1) - interval '3 days' AND c.created_at > to_timestamp($1) - interval '6 days' AND c.trial_ends_at > to_timestamp($1)
+        ORDER BY w.phone_key, w.clinic_id, w.user_id`, [now / 1000]);
+      for (const c of rows) {
+        if (late()) return out;
+        const hour = Number(localParts(now, c.timezone).hour);
+        if (!anyHour && (hour < 9 || hour > 20)) continue;
+        const ref = `checkin:${c.clinic_id}:${c.user_id}`;
+        if ((await sql.unsafe('SELECT 1 FROM saas.wa_platform_log WHERE ref=$1', [ref]))[0]) continue;
+        const clinic = await getClinic(c.clinic_id);
+        if (!clinic) continue;
+        const dias = String(Math.max(3, Math.floor((now - new Date(clinic.created_at).getTime()) / DAY)));
+        const text = fill(cfg.checkin.text, { nome: String(c.name || '').split(' ')[0], clinica: clinic.name, dias, link: `${APP_URL}/app` });
+        if (count(await deliver(a, { ref, kind: 'acompanhamento', clinicId: c.clinic_id, userId: c.user_id, phone: c.phone, text }), 'acompanhamento')) await sleep(gap());
       }
     }
 
@@ -321,8 +343,9 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const a = await account();
       const cur = settingsOf(a); const b = ctx.body || {};
       const txt = (v, label) => { const s = String(v ?? '').replace(/\r\n/g, '\n').trim(); if (!s) throw new HttpError(400, `Escreva o texto: ${label}`); if (s.length > MAX_TEXT) throw new HttpError(400, `${label}: no máximo ${MAX_TEXT} caracteres`); return s; };
-      const next = { welcome: { ...cur.welcome }, agenda: { ...cur.agenda }, auto: { ...cur.auto } };
+      const next = { welcome: { ...cur.welcome }, checkin: { ...cur.checkin }, agenda: { ...cur.agenda }, auto: { ...cur.auto } };
       if (b.welcome) next.welcome = { on: !!b.welcome.on, text: txt(b.welcome.text, 'boas-vindas') };
+      if (b.checkin) next.checkin = { on: !!b.checkin.on, text: txt(b.checkin.text, 'acompanhamento do 3º dia') };
       if (b.agenda) { next.agenda = { on: !!b.agenda.on, text: txt(b.agenda.text, 'agenda do dia') }; if (!next.agenda.text.includes('{agenda}')) throw new HttpError(400, 'O texto da agenda do dia precisa ter {agenda} (onde entra a lista de horários)'); }
       for (const k of Object.keys(DEFAULTS.auto)) if (b.auto?.[k]) next.auto[k] = { on: !!b.auto[k].on, text: txt(b.auto[k].text, AUTO_LABEL[k]) };
       await sql.unsafe(`INSERT INTO saas.platform_whatsapp(id, settings) VALUES (1,$1) ON CONFLICT (id) DO UPDATE SET settings=excluded.settings, updated_at=now()`, [JSON.stringify(next)]);
