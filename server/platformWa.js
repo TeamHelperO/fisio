@@ -373,9 +373,27 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
   }
 
   // ---------- /admin → WhatsApp da Fision ----------
+  // envio recusado porque a sessão do WhatsApp caiu na Evolution: marca como desconectado e explica o que fazer
+  const DROPPED_MSG = 'A conexão do WhatsApp da Fision caiu no servidor da Evolution (as mensagens não entram nem saem). Abra "WhatsApp da Fision" e clique em "Reconectar" para ler o QR Code de novo com o celular da Fision.';
+  async function dropped(a, e) {
+    if (/connection closed|not connected|disconnected/i.test(`${e.detail || ''} ${e.message || ''}`)) {
+      const live = await evo.state(a.instance).catch(() => null);
+      await sql.unsafe("UPDATE saas.platform_whatsapp SET state=$1, updated_at=now() WHERE id=1", [live && live !== 'open' ? live : 'caiu']).catch(() => {});
+      throw new HttpError(409, DROPPED_MSG);
+    }
+    throw e;
+  }
   function registerAdmin({ adminRoute, log }) {
     const view = async () => {
-      const a = await account();
+      let a = await account();
+      // situação real na Evolution (a conexão pode cair sem aviso; o banco guardava o último estado conhecido)
+      if (a?.instance && evo.enabled()) {
+        const live = await evo.state(a.instance).catch(() => null);
+        if (live && live !== a.state && !(a.state === 'caiu' && live === 'open')) { // 'caiu': a Evolution diz conectado, mas recusa os envios
+          await sql.unsafe('UPDATE saas.platform_whatsapp SET state=$1, updated_at=now() WHERE id=1', [live]);
+          a = await account();
+        }
+      }
       const counts = (await sql.unsafe('SELECT COUNT(*) FILTER (WHERE marketing)::int marketing, COUNT(*) FILTER (WHERE agenda)::int agenda, COUNT(*) FILTER (WHERE phone IS NOT NULL)::int total FROM saas.user_whatsapp'))[0];
       const sent = (await sql.unsafe("SELECT kind, COUNT(*)::int n FROM saas.wa_platform_log WHERE status='enviado' AND created_at > now() - interval '30 days' GROUP BY kind")).reduce((o, r) => { const k = r.kind.startsWith('campanha:') ? 'campanhas' : r.kind.startsWith('auto:') ? 'lembretes' : r.kind; o[k] = (o[k] || 0) + r.n; return o; }, {});
       const campaigns = await sql.unsafe('SELECT * FROM saas.wa_campaigns ORDER BY id DESC LIMIT 50');
@@ -386,6 +404,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       if (!evo.enabled()) throw new HttpError(503, 'Configure o servidor da Evolution API em APIs e integrações (EVOLUTION_URL e EVOLUTION_API_KEY).');
       let a = await account();
       if (a?.state === 'open' && await evo.state(a.instance) === 'open') return { state: 'open', phone: a.phone };
+      if (a?.state === 'caiu' && a.instance) await evo.remove(a.instance).catch(() => {}); // sessão travada: começa do zero (novo QR Code)
       const secret = crypto.randomBytes(24).toString('base64url');
       const instance = a?.instance || `fisio-0-${crypto.randomBytes(4).toString('hex')}-plataforma`; // mesmo padrão de nome das instâncias das clínicas (fisio-<id>-<código>-<nome>)
       try { await evo.createInstance(instance, `${APP_URL}/api/fision-wa/webhook/${secret}`); }
@@ -436,7 +455,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const number = waNumber(ctx.body.phone);
       if (!number) throw new HttpError(400, 'Informe o número com o código do país e o DDD.');
       const text = String(ctx.body.text || '').trim().slice(0, 4000) || 'Mensagem de teste do WhatsApp da Fision ✅';
-      await evo.sendText(a.instance, number, text);
+      await evo.sendText(a.instance, number, text).catch((e) => dropped(a, e));
       await log(ctx, 'testou_whatsapp_fision', `…${number.slice(-4)}`);
       return { ok: true };
     });
@@ -477,8 +496,8 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
     };
     const sendTo = async (c, text, ctx) => {
       const a = await account();
-      if (!connected(a)) throw new HttpError(400, 'O WhatsApp da Fision está desconectado. Conecte em WhatsApp da Fision para responder.');
-      const r = await evo.sendText(a.instance, c.phone || c.jid, text);
+      if (!connected(a)) throw new HttpError(409, a?.state === 'caiu' ? DROPPED_MSG : 'O WhatsApp da Fision está desconectado. Abra "WhatsApp da Fision" e clique em "Conectar o número da Fision" para ler o QR Code.');
+      const r = await evo.sendText(a.instance, c.phone || c.jid, text).catch((e) => dropped(a, e));
       const author = ctx.admin.name || 'Equipe Fision';
       const rec = await recordMessage({ number: c.phone, jids: c.phone ? [] : [c.jid], waId: r.id, body: text, who: 'equipe', author });
       // o eco do WhatsApp pode ter chegado antes (gravado como "celular"): corrige o autor

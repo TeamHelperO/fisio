@@ -304,7 +304,7 @@ async function clinicas(view) {
 // ---------------- WhatsApp da Fision (número da plataforma) ----------------
 async function whatsapp(view) {
   const d = await get(A('/whatsapp'));
-  const tones = { open: ['green', 'Conectado'], connecting: ['amber', 'Aguardando QR'], close: ['gray', 'Desconectado'] };
+  const tones = { open: ['green', 'Conectado'], connecting: ['amber', 'Aguardando QR'], close: ['gray', 'Desconectado'], caiu: ['red', 'Conexão caiu'] };
   view.append(head('WhatsApp da Fision', 'O número oficial da Fision: boas-vindas a cada cadastro, agenda do dia para quem pedir e lembretes e campanhas para quem aceitou receber.'));
   if (!d.configured) {
     view.append(h('div', { class: 'notice' }, icon('alert'), h('div', null, 'Primeiro cadastre o servidor da Evolution API (EVOLUTION_URL e EVOLUTION_API_KEY) em ', h('a', { href: '#/apis' }, 'APIs e integrações'), '.')));
@@ -352,8 +352,10 @@ async function whatsapp(view) {
         try { await post(A('/whatsapp/disconnect')); toast('Desconectado'); refresh(); } catch (e) { toast(e.message, 'error'); }
       } }, 'Desconectar')));
   } else {
-    const b = h('button', { class: 'btn primary' }, icon('phone', 15), d.state === 'connecting' ? 'Mostrar o QR Code' : 'Conectar o número da Fision');
+    const b = h('button', { class: 'btn primary' }, icon('phone', 15), d.state === 'connecting' ? 'Mostrar o QR Code' : d.state === 'caiu' ? 'Reconectar (ler o QR Code)' : 'Conectar o número da Fision');
     b.onclick = () => connect(b);
+    if (d.state === 'caiu') connBody.append(h('div', { class: 'notice' }, icon('alert'), h('div', null, h('b', null, 'A conexão caiu no servidor da Evolution. '),
+      'O número ', h('b', null, `+${d.phone || '—'}`), ' parou de enviar e de receber mensagens. Clique em "Reconectar" e leia o QR Code com o celular da Fision (WhatsApp → Aparelhos conectados). Antes, remova o aparelho antigo da lista, se ele ainda aparecer lá.')));
     connBody.append(h('p', null, 'Use um número exclusivo da Fision (de preferência WhatsApp Business). Ele vai mandar as mensagens automáticas e as campanhas para os fisioterapeutas.'),
       h('div', { class: 'notice' }, icon('alert'), h('div', null, 'O WhatsApp pode bloquear números que enviam muitas mensagens para quem não conhece o número. Por isso as mensagens saem uma a uma, com intervalo, e campanhas vão só para quem aceitou receber.')),
       h('div', null, b));
