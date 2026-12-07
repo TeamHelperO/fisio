@@ -98,8 +98,17 @@ function registerAdmin({ adminRoute, log }) {
       .reduce((a, r) => { a[r.status] = r.n; a.unread += r.u; return a; }, { aberto: 0, respondido: 0, resolvido: 0, unread: 0 });
     return { subjects: SUBJECTS, count, tickets: rows.map(view) };
   });
-  adminRoute('GET', '/api/admin/feedback', async () => {
-    const rows = await sql.unsafe(`SELECT f.*, c.name clinic_name FROM saas.feedback f LEFT JOIN saas.clinics c ON c.id=f.clinic_id ORDER BY f.created_at DESC LIMIT 300`);
+  // filtros: de / ate (AAAA-MM-DD, horário de Brasília, dias inteiros) e tipo
+  adminRoute('GET', '/api/admin/feedback', async (ctx) => {
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+    const de = day(ctx.query.get('de')); const ate = day(ctx.query.get('ate'));
+    const tipo = String(ctx.query.get('tipo') || '');
+    const where = []; const args = [];
+    if (de) { args.push(de); where.push(`f.created_at >= ($${args.length}::date)::timestamp AT TIME ZONE 'America/Sao_Paulo'`); }
+    if (ate) { args.push(ate); where.push(`f.created_at < (($${args.length}::date) + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`); }
+    if (/^[a-z_]{1,20}$/.test(tipo)) { args.push(tipo); where.push(`f.kind = $${args.length}`); }
+    const rows = await sql.unsafe(`SELECT f.*, c.name clinic_name FROM saas.feedback f LEFT JOIN saas.clinics c ON c.id=f.clinic_id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY f.created_at DESC LIMIT 5000`, args);
     const nps = rows.filter((r) => r.kind === 'nps').map((r) => Number(r.score));
     const npsScore = nps.length ? Math.round(((nps.filter((n) => n >= 9).length - nps.filter((n) => n <= 6).length) / nps.length) * 100) : null;
     return { nps: npsScore, nps_answers: nps.length, items: rows.map((r) => ({ id: r.id, clinic_name: r.clinic_name, user_name: r.user_name, kind: r.kind, score: r.score, comment: r.comment, created_at: r.created_at })) };

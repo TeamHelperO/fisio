@@ -143,12 +143,21 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['cupons', 'Cupons', 'receipt'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Conversas', 'send', 'Suporte'], ['opinioes', 'Sugestões e opiniões', 'file', 'Suporte'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['cupons', 'Cupons', 'receipt'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
 // o que cada pessoa pode abrir: administrador (acesso total) vê tudo; funcionário só o que o cargo libera
-const can = (p) => !!me && (me.full || p === 'conta' || (p === 'clinicas' ? me.permissions.some((k) => k === 'clinicas' || k === 'clinicas_editar') : p !== 'admins' && me.permissions.includes(p)));
+const PERM_OF = { opinioes: 'suporte' }; // páginas que usam a permissão de outra área
+const can = (p) => !!me && (me.full || p === 'conta' || (p === 'clinicas' ? me.permissions.some((k) => k === 'clinicas' || k === 'clinicas_editar') : p !== 'admins' && me.permissions.includes(PERM_OF[p] || p)));
 const homePage = () => NAV.map(([p]) => p).find(can) || 'conta';
 function buildShell() {
-  const nav = h('nav', { class: 'nav' }, NAV.filter(([p]) => can(p)).map(([p, l, ic]) => h('a', { href: `#/${p}`, 'data-path': p, onclick: () => app.classList.remove('menu-open') }, icon(ic), h('span', { class: 'grow' }, l))));
+  // itens com grupo (4º campo) aparecem como submenu, abaixo do título do grupo
+  let lastGroup = null;
+  const nav = h('nav', { class: 'nav' }, NAV.filter(([p]) => can(p)).flatMap(([p, l, ic, group]) => {
+    const out = [];
+    if (group && group !== lastGroup) out.push(h('div', { class: 'nav-group' }, icon(group === 'Suporte' ? 'send' : ic), h('span', { class: 'grow' }, group)));
+    lastGroup = group || null;
+    out.push(h('a', { href: `#/${p}`, 'data-path': p, class: group ? 'sub' : null, onclick: () => app.classList.remove('menu-open') }, group ? null : icon(ic), h('span', { class: 'grow' }, l)));
+    return out;
+  }));
   const content = h('main', { class: 'content', tabindex: '-1' });
   const initials = me.name.split(' ').filter(Boolean).slice(0, 2).map((s) => s[0]).join('').toUpperCase();
   const app = h('div', { class: 'app' },
@@ -175,7 +184,7 @@ function buildShell() {
   window.__supNavRefresh = pollSup;
 }
 
-const PAGES = { dashboard, suporte, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, cupons, admins, auditoria, conta };
+const PAGES = { dashboard, suporte, opinioes, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, cupons, admins, auditoria, conta };
 let seq = 0;
 async function router() {
   if (!me) return;
@@ -429,6 +438,66 @@ async function whatsapp(view) {
     h('td', null, c.agenda ? pill('blue', 'Ativada') : '—')))) : empty('Ninguém cadastrou WhatsApp ainda.')));
 }
 
+// ---------------- Sugestões e opiniões (submenu de Suporte) ----------------
+const FB_KIND = { sugestao: 'Sugestão (menu Sugestões)', oferta: 'Pesquisa do cupom (6º dia)', teste: 'Como está sendo (teste)', nps: 'Nota 0 a 10', perdido: 'Por que não assinou' };
+const FB_LABEL = { 1: '😞 1 · Muito ruim', 2: '😕 2 · Ruim', 3: '😐 3 · Regular', 4: '🙂 4 · Bom', 5: '😀 5 · Ótimo', '-': '—', bom: '😀 Gostando', medio: '😐 Mais ou menos', ruim: '😕 Não gostando', preco: 'Preço', funcao: 'Faltou função', tempo: 'Sem tempo de testar', outro_sistema: 'Usa outro sistema', outro: 'Outro motivo' };
+async function opinioes(view) {
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const ymdLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const from = h('input', { class: 'input', type: 'date', value: q.get('de') || ymdLocal(new Date(Date.now() - 30 * 86400e3)), style: { width: 'auto' } });
+  const to = h('input', { class: 'input', type: 'date', value: q.get('ate') || ymdLocal(new Date()), style: { width: 'auto' } });
+  const kind = h('select', { class: 'input', style: { width: 'auto' } }, [['', 'Todos os tipos'], ...Object.entries(FB_KIND)].map(([v, l]) => h('option', { value: v, selected: v === (q.get('tipo') || '') }, l)));
+  const search = h('input', { class: 'input', placeholder: 'Buscar por clínica, pessoa ou texto', style: { minWidth: '220px', flex: '1' } });
+  const quick = (days) => h('button', { type: 'button', class: 'btn sm ghost', onclick: () => {
+    to.value = ymdLocal(new Date()); from.value = days ? ymdLocal(new Date(Date.now() - (days - 1) * 86400e3)) : ''; load();
+  } }, days === 1 ? 'Hoje' : days ? `${days} dias` : 'Tudo');
+  const csvBtn = h('button', { class: 'btn' }, icon('download', 16), 'Baixar CSV');
+  const kpis = h('div', { class: 'kpis' });
+  const listBox = h('div');
+  let data = { items: [] };
+  const rows = () => {
+    const s = search.value.trim().toLowerCase();
+    return data.items.filter((f) => !s || `${f.clinic_name || ''} ${f.user_name || ''} ${f.comment || ''}`.toLowerCase().includes(s));
+  };
+  const render = () => {
+    const list = rows();
+    const by = (k) => list.filter((f) => f.kind === k).length;
+    const rated = list.filter((f) => ['sugestao', 'oferta'].includes(f.kind) && /^[1-5]$/.test(f.score)).map((f) => Number(f.score));
+    kpis.replaceChildren(
+      kpi('Sugestões', by('sugestao'), 'send', 'pelo menu Sugestões'),
+      kpi('Pesquisas do cupom', by('oferta'), 'receipt', 'respondidas no 6º dia'),
+      kpi('Nota média', rated.length ? (rated.reduce((a, n) => a + n, 0) / rated.length).toFixed(1).replace('.', ',') : '—', 'activity', rated.length ? `de 5 · ${rated.length} nota(s)` : 'sem notas no período'),
+      kpi('NPS', data.nps === null || data.nps === undefined ? '—' : data.nps, 'trending', data.nps_answers ? `${data.nps_answers} resposta(s) de 0 a 10` : 'sem respostas no período'));
+    listBox.replaceChildren(list.length ? table(['Data', 'Clínica', 'Pessoa', 'Tipo', 'Nota / resposta', 'Comentário'], list.map((f) => h('tr', null,
+      h('td', { class: 'nowrap' }, fmtTs(f.created_at)), h('td', null, f.clinic_name || '—'), h('td', null, f.user_name || '—'), h('td', null, FB_KIND[f.kind] || f.kind),
+      h('td', { class: 'nowrap' }, h('b', null, FB_LABEL[f.score] || f.score)), h('td', { style: { whiteSpace: 'pre-line', minWidth: '260px' } }, f.comment || '—'))))
+      : empty('Nenhuma sugestão ou opinião neste período.'));
+    csvBtn.disabled = !list.length;
+  };
+  const load = async () => {
+    if (from.value && to.value && from.value > to.value) return toast('A data inicial é depois da final', 'error');
+    const p = new URLSearchParams();
+    if (from.value) p.set('de', from.value); if (to.value) p.set('ate', to.value); if (kind.value) p.set('tipo', kind.value);
+    history.replaceState(null, '', `#/opinioes?${p}`);
+    listBox.replaceChildren(loading());
+    try { data = await get(A(`/feedback?${p}`)); render(); } catch (e) { listBox.replaceChildren(h('div', { class: 'notice' }, icon('alert'), e.message)); }
+  };
+  from.onchange = load; to.onchange = load; kind.onchange = load; search.oninput = render;
+  csvBtn.onclick = () => {
+    const list = rows();
+    const lines = [['Data', 'Clínica', 'Pessoa', 'Tipo', 'Nota / resposta', 'Comentário'].map(csvCell).join(';'),
+      ...list.map((f) => [fmtTs(f.created_at), f.clinic_name || '', f.user_name || '', FB_KIND[f.kind] || f.kind, FB_LABEL[f.score] || f.score, f.comment || ''].map(csvCell).join(';'))];
+    const tag = `${from.value || 'inicio'}-a-${to.value || 'hoje'}`;
+    downloadFile(`sugestoes-e-opinioes-${tag}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  };
+  view.append(head('Sugestões e opiniões', 'O que as clínicas mandam pelo menu Sugestões, as respostas da pesquisa do cupom (6º dia) e as opiniões dos e-mails da jornada.', csvBtn),
+    kpis,
+    h('div', { class: 'card', style: { marginBottom: '16px' } }, h('div', { class: 'card-body row', style: { flexWrap: 'wrap', gap: '8px', alignItems: 'center' } },
+      h('span', null, 'De'), from, h('span', null, 'até'), to, quick(1), quick(7), quick(30), quick(0), kind, search)),
+    card('Respostas', listBox));
+  await load();
+}
+
 // ---------------- Suporte (chat com as clínicas) ----------------
 const SUP_ST = { aberto: ['amber', 'Aguardando suporte'], respondido: ['blue', 'Aguardando cliente'], resolvido: ['green', 'Resolvido'] };
 const supTime = (d) => { const t = new Date(d); return new Date().toDateString() === t.toDateString() ? t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -442,16 +511,7 @@ async function suporte(view) {
   const counts = h('div', { class: 'kpis' });
   view.append(head('Suporte', 'Conversas abertas pela bolinha "Suporte" dentro do sistema. Responda por aqui: a pessoa vê a resposta no chat.'), counts,
     h('div', { class: 'sp-wrap card' }, h('div', { class: 'sp-side' }, h('div', { class: 'sp-side-top' }, tabs, search), listBox), convo));
-  // opiniões dadas pelos botões dos e-mails da jornada (como está sendo, nota 0–10, motivo de não assinar)
-  get(A('/feedback')).then((fb) => {
-    const KIND = { teste: 'Como está sendo (teste)', nps: 'Nota 0 a 10', perdido: 'Por que não assinou', sugestao: 'Sugestão (menu Sugestões)', oferta: 'Pesquisa do cupom (6º dia)' };
-    const LABEL = { 1: '😞 1 · Muito ruim', 2: '😕 2 · Ruim', 3: '😐 3 · Regular', 4: '🙂 4 · Bom', 5: '😀 5 · Ótimo', '-': '—', bom: '😀 Gostando', medio: '😐 Mais ou menos', ruim: '😕 Não gostando', preco: 'Preço', funcao: 'Faltou função', tempo: 'Sem tempo de testar', outro_sistema: 'Usa outro sistema', outro: 'Outro motivo' };
-    view.append(h('div', { style: { height: '16px' } }), card(`Opiniões dos e-mails${fb.nps !== null ? ` · NPS ${fb.nps} (${fb.nps_answers} nota(s))` : ''}`,
-      fb.items.length ? table(['Data', 'Clínica', 'Pessoa', 'Pergunta', 'Resposta', 'Comentário'], fb.items.map((f) => h('tr', null,
-        h('td', { class: 'nowrap' }, fmtTs(f.created_at)), h('td', null, f.clinic_name || '—'), h('td', null, f.user_name || '—'), h('td', null, KIND[f.kind] || f.kind),
-        h('td', { class: 'nowrap' }, h('b', null, LABEL[f.score] || f.score)), h('td', { style: { whiteSpace: 'pre-line' } }, f.comment ? f.comment.slice(0, 600) : '—'))))
-        : empty('Nenhuma opinião ainda. Elas chegam pelos e-mails da jornada (Como está sendo?, nota de 0 a 10 e Por que não assinou).')));
-  }).catch(() => {});
+  view.append(h('p', { class: 'help', style: { marginTop: '12px' } }, 'As sugestões das clínicas e as respostas das pesquisas ficam em ', h('a', { href: '#/opinioes' }, 'Suporte → Sugestões e opiniões'), '.'));
 
   const matches = (t) => {
     if (filter === 'ativos' && t.status === 'resolvido') return false;

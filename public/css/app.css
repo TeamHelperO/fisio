@@ -644,3 +644,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .coupon-box:empty { display: none; }
 .coupon-box .notice .grow { flex: 1; }
 .billing-banner.offer-banner .emo { flex: 0 0 auto; min-width: 0; font-size: 16px; }
+/* submenu da navegação (admin → Suporte) */
+.nav .nav-group { display: flex; align-items: center; gap: 11px; padding: 9px 12px 3px; color: var(--sidebar-text); font-weight: 600; opacity: .9; }
+.nav a.sub { padding: 7px 12px 7px 41px; font-size: 13.5px; position: relative; }
+.nav a.sub::before { content: ''; position: absolute; left: 20px; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,.12); }
