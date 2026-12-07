@@ -503,93 +503,163 @@ const SUP_ST = { aberto: ['amber', 'Aguardando suporte'], respondido: ['blue', '
 const supTime = (d) => { const t = new Date(d); return new Date().toDateString() === t.toDateString() ? t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 async function suporte(view) {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
-  let filter = q.get('f') ?? 'ativos'; let selected = Number(q.get('id')) || null; let data = null; let lastId = 0;
+  const waOn = !!me.full; // conversas do WhatsApp: só administrador com acesso total
+  let filter = q.get('f') ?? 'ativos'; let canal = waOn ? (q.get('c') || 'todos') : 'sistema';
+  let selected = q.get('id') ? (/^[sw]\d+$/.test(q.get('id')) ? q.get('id') : `s${q.get('id')}`) : null;
+  let data = null; let wa = null; let lastId = 0;
   const listBox = h('div', { class: 'sp-list' });
   const convo = h('div', { class: 'sp-convo' });
-  const search = h('input', { class: 'input', placeholder: 'Buscar por clínica, pessoa ou assunto' });
+  const search = h('input', { class: 'input', placeholder: 'Buscar por clínica, pessoa, número ou assunto' });
   const tabs = h('div', { class: 'sp-tabs' });
+  const chans = h('div', { class: 'sp-tabs sp-chans' });
   const counts = h('div', { class: 'kpis' });
-  view.append(head('Suporte', 'Conversas abertas pela bolinha "Suporte" dentro do sistema. Responda por aqui: a pessoa vê a resposta no chat.'), counts,
-    h('div', { class: 'sp-wrap card' }, h('div', { class: 'sp-side' }, h('div', { class: 'sp-side-top' }, tabs, search), listBox), convo));
+  const newBtn = waOn ? h('button', { class: 'btn primary', onclick: () => newChat() }, icon('phone', 16), 'Nova conversa no WhatsApp') : null;
+  view.append(head('Conversas', waOn ? 'Chat de suporte do sistema (bolinha "Suporte") e mensagens do WhatsApp da Fision, num lugar só. Responda por aqui: a pessoa recebe no mesmo canal.' : 'Conversas abertas pela bolinha "Suporte" dentro do sistema. Responda por aqui: a pessoa vê a resposta no chat.', newBtn), counts,
+    h('div', { class: 'sp-wrap card' }, h('div', { class: 'sp-side' }, h('div', { class: 'sp-side-top' }, waOn ? chans : null, tabs, search), listBox), convo));
   view.append(h('p', { class: 'help', style: { marginTop: '12px' } }, 'As sugestões das clínicas e as respostas das pesquisas ficam em ', h('a', { href: '#/opinioes' }, 'Suporte → Sugestões e opiniões'), '.'));
 
+  const fmtPhone = (d) => { const s = String(d || ''); const m = s.match(/^55(\d{2})(\d{4,5})(\d{4})$/); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : s ? `+${s}` : ''; };
+  const CH = { sistema: ['blue', 'Sistema'], whatsapp: ['green', 'WhatsApp'] };
+  const items = () => {
+    const sys = (data?.tickets || []).map((t) => ({ key: `s${t.id}`, channel: 'sistema', title: t.clinic_name || 'Clínica excluída', who: `${t.user_name || '—'} · ${t.subject}`,
+      status: t.status, unread: t.unread, preview: t.preview, last: t.last_message_at, find: `${t.clinic_name} ${t.user_name} ${t.user_email} ${t.subject}` }));
+    const ws = (wa?.chats || []).map((c) => ({ key: `w${c.id}`, channel: 'whatsapp', title: c.name || fmtPhone(c.phone) || 'Contato do WhatsApp', who: [fmtPhone(c.phone), c.clinic_name || 'sem clínica cadastrada'].filter(Boolean).join(' · '),
+      status: c.status, unread: c.unread, preview: c.preview, last: c.last_message_at, find: `${c.name} ${c.phone} ${c.clinic_name}` }));
+    return [...sys, ...ws].sort((a, b) => (a.status === 'resolvido') - (b.status === 'resolvido') || new Date(b.last) - new Date(a.last));
+  };
   const matches = (t) => {
+    if (canal !== 'todos' && t.channel !== canal) return false;
     if (filter === 'ativos' && t.status === 'resolvido') return false;
     if (['aberto', 'respondido', 'resolvido'].includes(filter) && t.status !== filter) return false;
     const s = search.value.trim().toLowerCase();
-    return !s || `${t.clinic_name} ${t.user_name} ${t.user_email} ${t.subject}`.toLowerCase().includes(s);
+    return !s || String(t.find).toLowerCase().includes(s);
   };
   const renderList = () => {
-    const c = data.count;
+    const pick = (o) => (canal === 'sistema' ? data.count[o] : canal === 'whatsapp' ? (wa?.count[o] || 0) : data.count[o] + (wa?.count[o] || 0));
+    const c = { aberto: pick('aberto'), respondido: pick('respondido'), resolvido: pick('resolvido'), unread: pick('unread') };
     counts.replaceChildren(
       kpi('Aguardando suporte', c.aberto, 'alert', 'precisam de resposta', c.aberto ? 'warn' : ''),
       kpi('Aguardando cliente', c.respondido, 'clock', 'já respondidas', 'blue'),
       kpi('Resolvidas', c.resolvido, 'check', 'conversas encerradas', 'good'),
-      kpi('Mensagens não lidas', c.unread, 'send', 'de clientes', c.unread ? 'warn' : ''));
+      kpi('Mensagens não lidas', c.unread, 'send', canal === 'whatsapp' ? 'no WhatsApp' : canal === 'sistema' ? 'no chat do sistema' : 'sistema + WhatsApp', c.unread ? 'warn' : ''));
+    if (waOn) {
+      const un = (k) => (k === 'sistema' ? data.count.unread : k === 'whatsapp' ? (wa?.count.unread || 0) : data.count.unread + (wa?.count.unread || 0));
+      chans.replaceChildren(...[['todos', 'Todos os canais'], ['sistema', 'Sistema'], ['whatsapp', 'WhatsApp']].map(([k, l]) => h('button', { type: 'button', class: `sp-tab${canal === k ? ' on' : ''}`, onclick: () => { canal = k; renderList(); } },
+        l, un(k) ? h('span', { class: 'nav-badge' }, un(k)) : null)));
+    }
     tabs.replaceChildren(...[['ativos', `Em andamento (${c.aberto + c.respondido})`], ['aberto', `Aguardando suporte (${c.aberto})`], ['respondido', 'Aguardando cliente'], ['resolvido', 'Resolvidas'], ['todos', 'Todas']]
       .map(([k, l]) => h('button', { type: 'button', class: `sp-tab${filter === k ? ' on' : ''}`, onclick: () => { filter = k; renderList(); } }, l)));
-    const rows = data.tickets.filter(matches);
-    listBox.replaceChildren(rows.length ? h('ul', null, rows.map((t) => h('li', null, h('button', { type: 'button', class: `sp-item${t.id === selected ? ' on' : ''}${t.unread ? ' unread' : ''}`, onclick: () => open(t.id) },
-      h('div', { class: 'sp-item-top' }, h('b', null, t.clinic_name || 'Clínica excluída'), h('small', null, supTime(t.last_message_at))),
-      h('div', { class: 'sp-item-who' }, `${t.user_name || '—'} · ${t.subject}`),
-      h('div', { class: 'sp-item-sub' }, pill(...(SUP_ST[t.status] || ['gray', t.status])), t.unread ? h('span', { class: 'nav-badge' }, t.unread) : null),
+    const rows = items().filter(matches);
+    listBox.replaceChildren(rows.length ? h('ul', null, rows.map((t) => h('li', null, h('button', { type: 'button', class: `sp-item${t.key === selected ? ' on' : ''}${t.unread ? ' unread' : ''}`, onclick: () => open(t.key) },
+      h('div', { class: 'sp-item-top' }, h('b', null, t.title), h('small', null, supTime(t.last))),
+      h('div', { class: 'sp-item-who' }, t.who),
+      h('div', { class: 'sp-item-sub' }, pill(...CH[t.channel]), pill(...(SUP_ST[t.status] || ['gray', t.status])), t.unread ? h('span', { class: 'nav-badge' }, t.unread) : null),
       t.preview ? h('p', null, t.preview.slice(0, 110)) : null)))) : empty('Nenhuma conversa aqui.'));
   };
   search.oninput = renderList;
 
-  let msgsEl = null; let ticket = null;
-  const addMsgs = (msgs) => {
+  let msgsEl = null;
+  const addMsgs = (msgs, isWa) => {
     const atEnd = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
     for (const m of msgs) {
       if (m.id <= lastId) continue; lastId = m.id;
-      msgsEl.append(h('div', { class: `sup-msg ${m.author === 'suporte' ? 'me' : 'them'}` },
-        h('small', { class: 'sup-who' }, m.author === 'suporte' ? `${m.author_name || 'Suporte'} (suporte)` : m.author_name || 'Cliente'),
-        h('div', { class: 'sup-bubble' }, m.body), h('small', { class: 'sup-time' }, supTime(m.created_at))));
+      const mine = isWa ? m.direction === 'out' : m.author === 'suporte';
+      const who = isWa ? (mine ? (m.author_name || 'Fision') : (m.author_name || 'Contato')) : (mine ? `${m.author_name || 'Suporte'} (suporte)` : m.author_name || 'Cliente');
+      msgsEl.append(h('div', { class: `sup-msg ${mine ? 'me' : 'them'}${isWa && mine && /^Automática/.test(m.author_name || '') ? ' auto' : ''}` },
+        h('small', { class: 'sup-who' }, who), h('div', { class: 'sup-bubble' }, m.body), h('small', { class: 'sup-time' }, supTime(m.created_at))));
     }
-    if (msgs.length && (atEnd || msgs.some((m) => m.author === 'suporte'))) msgsEl.scrollTop = msgsEl.scrollHeight;
+    if (msgs.length && (atEnd || msgs.some((m) => (isWa ? m.direction === 'out' : m.author === 'suporte')))) msgsEl.scrollTop = msgsEl.scrollHeight;
   };
-  async function open(id) {
-    selected = id; lastId = 0; renderList();
-    history.replaceState(null, '', `#/suporte?f=${filter}&id=${id}`);
-    convo.replaceChildren(loading());
-    let r;
-    try { r = await get(A(`/support/${id}`)); } catch (e) { convo.replaceChildren(h('div', { class: 'notice' }, icon('alert'), e.message)); return; }
-    if (selected !== id) return;
-    ticket = r.ticket;
-    const t = data.tickets.find((x) => x.id === id); if (t) t.unread = 0;
-    window.__supNavRefresh?.();
-    const status = h('select', { class: 'input', style: { width: 'auto' } }, Object.entries(SUP_ST).map(([k, [, l]]) => h('option', { value: k, selected: k === ticket.status }, l)));
-    status.onchange = async () => { try { await put(A(`/support/${id}`), { status: status.value }); toast('Situação atualizada'); await reload(); } catch (e) { toast(e.message, 'error'); } };
-    msgsEl = h('div', { class: 'sup-msgs sp-msgs' });
+  const replyBox = (onSend) => {
     const input = h('textarea', { class: 'input', rows: 3, maxlength: 4000, placeholder: 'Escreva a resposta… (Enter envia, Shift+Enter quebra a linha)' });
-    const send = async (resolve) => {
-      const body = input.value.trim(); if (!body) return input.focus();
-      try { const m = await post(A(`/support/${id}/messages`), { body, resolve }); input.value = ''; addMsgs([m]); toast(resolve ? 'Resposta enviada e conversa resolvida' : 'Resposta enviada'); await reload(); status.value = resolve ? 'resolvido' : 'respondido'; }
-      catch (e) { toast(e.message, 'error'); }
-    };
-    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(false); } };
+    const go = async (resolve) => { const body = input.value.trim(); if (!body) return input.focus(); if (await onSend(body, resolve)) input.value = ''; };
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(false); } };
+    const el = h('div', { class: 'sp-reply' }, input, h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+      h('button', { class: 'btn', type: 'button', onclick: () => go(true) }, icon('check', 15), 'Enviar e resolver'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => go(false) }, icon('send', 15), 'Enviar')));
+    return { el, input };
+  };
+  const statusSel = (cur, onChange) => {
+    const s = h('select', { class: 'input', style: { width: 'auto' } }, Object.entries(SUP_ST).map(([k, [, l]]) => h('option', { value: k, selected: k === cur }, l)));
+    s.onchange = () => onChange(s.value); return s;
+  };
+  async function open(key) {
+    selected = key; lastId = 0; renderList();
+    history.replaceState(null, '', `#/suporte?f=${filter}${waOn ? `&c=${canal}` : ''}&id=${key}`);
+    convo.replaceChildren(loading());
+    const isWa = key[0] === 'w'; const id = Number(key.slice(1));
+    let r;
+    try { r = await get(A(isWa ? `/wa-chats/${id}` : `/support/${id}`)); } catch (e) { convo.replaceChildren(h('div', { class: 'notice' }, icon('alert'), e.message)); return; }
+    if (selected !== key) return;
+    const it = isWa ? wa?.chats.find((x) => x.id === id) : data.tickets.find((x) => x.id === id); if (it?.unread) { it.unread = 0; renderList(); }
+    window.__supNavRefresh?.();
+    msgsEl = h('div', { class: 'sup-msgs sp-msgs' });
+    if (!isWa) {
+      const ticket = r.ticket;
+      const status = statusSel(ticket.status, async (v) => { try { await put(A(`/support/${id}`), { status: v }); toast('Situação atualizada'); await reload(); } catch (e) { toast(e.message, 'error'); } });
+      const rb = replyBox(async (body, resolve) => {
+        try { const m = await post(A(`/support/${id}/messages`), { body, resolve }); addMsgs([m], false); toast(resolve ? 'Resposta enviada e conversa resolvida' : 'Resposta enviada'); await reload(); status.value = resolve ? 'resolvido' : 'respondido'; return true; }
+        catch (e) { toast(e.message, 'error'); return false; }
+      });
+      convo.replaceChildren(...[
+        h('div', { class: 'sp-convo-head' },
+          h('div', null, h('h3', null, pill(...CH.sistema), ' ', ticket.subject),
+            h('div', { class: 'sp-meta' }, h('span', null, icon('users', 14), h('b', null, ticket.user_name || '—'), ticket.user_email ? ` · ${ticket.user_email}` : ''),
+              h('span', null, icon('dashboard', 14), ticket.clinic_name || 'Clínica excluída', ticket.clinic_id ? ` (#${ticket.clinic_id})` : ''),
+              h('span', null, icon('clock', 14), `Aberta em ${fmtTs(ticket.created_at)}`))),
+          status),
+        r.others.length ? h('div', { class: 'sp-others' }, h('small', null, 'Outras conversas desta clínica: '),
+          r.others.map((o) => h('button', { type: 'button', class: 'sp-chip', onclick: () => open(`s${o.id}`) }, `${o.subject} · ${fmtDay(o.created_at)}`))) : null,
+        msgsEl, rb.el].filter(Boolean));
+      addMsgs(r.messages, false); msgsEl.scrollTop = msgsEl.scrollHeight; rb.input.focus();
+      return;
+    }
+    const chat = r.chat;
+    const status = statusSel(chat.status, async (v) => { try { await put(A(`/wa-chats/${id}`), { status: v }); toast('Situação atualizada'); await reload(); } catch (e) { toast(e.message, 'error'); } });
+    const rb = replyBox(async (body, resolve) => {
+      try { const m = await post(A(`/wa-chats/${id}/messages`), { body, resolve }); if (m.id) addMsgs([m], true); toast(resolve ? 'Enviada pelo WhatsApp e conversa resolvida' : 'Enviada pelo WhatsApp'); await reload(); status.value = resolve ? 'resolvido' : 'respondido'; return true; }
+      catch (e) { toast(e.message, 'error'); return false; }
+    });
     convo.replaceChildren(...[
       h('div', { class: 'sp-convo-head' },
-        h('div', null, h('h3', null, ticket.subject),
-          h('div', { class: 'sp-meta' }, h('span', null, icon('users', 14), h('b', null, ticket.user_name || '—'), ticket.user_email ? ` · ${ticket.user_email}` : ''),
-            h('span', null, icon('dashboard', 14), ticket.clinic_name || 'Clínica excluída', ticket.clinic_id ? ` (#${ticket.clinic_id})` : ''),
-            h('span', null, icon('clock', 14), `Aberta em ${fmtTs(ticket.created_at)}`))),
+        h('div', null, h('h3', null, pill(...CH.whatsapp), ' ', chat.name || fmtPhone(chat.phone) || 'Contato do WhatsApp'),
+          h('div', { class: 'sp-meta' }, h('span', null, icon('phone', 14), chat.phone ? h('b', null, fmtPhone(chat.phone)) : 'número não informado pelo WhatsApp'),
+            h('span', null, icon('dashboard', 14), chat.clinic_name ? `${chat.clinic_name} (#${chat.clinic_id})` : 'Sem clínica cadastrada com este número'),
+            h('span', null, icon('clock', 14), `Desde ${fmtTs(chat.created_at)}`))),
         status),
-      r.others.length ? h('div', { class: 'sp-others' }, h('small', null, 'Outras conversas desta clínica: '),
-        r.others.map((o) => h('button', { type: 'button', class: 'sp-chip', onclick: () => open(o.id) }, `${o.subject} · ${fmtDay(o.created_at)}`))) : null,
-      msgsEl,
-      h('div', { class: 'sp-reply' }, input, h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
-        h('button', { class: 'btn', type: 'button', onclick: () => send(true) }, icon('check', 15), 'Enviar e resolver'),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => send(false) }, icon('send', 15), 'Enviar')))].filter(Boolean));
-    addMsgs(r.messages); msgsEl.scrollTop = msgsEl.scrollHeight; input.focus();
+      wa && !wa.connected ? h('div', { class: 'notice', style: { margin: '0 16px' } }, icon('alert'), h('div', null, 'O WhatsApp da Fision está desconectado: dá para ler o histórico, mas não para responder. ', h('a', { href: '#/whatsapp' }, 'Conectar'))) : null,
+      msgsEl, rb.el].filter(Boolean));
+    addMsgs(r.messages, true); msgsEl.scrollTop = msgsEl.scrollHeight; rb.input.focus();
   }
-  async function reload() { data = await get(A('/support')); renderList(); }
+  function newChat() {
+    const phone = h('input', { class: 'input', inputmode: 'tel', placeholder: '(11) 98765-4321' });
+    const text = h('textarea', { class: 'input', rows: 4, maxlength: 4000, placeholder: 'Mensagem' });
+    const go = h('button', { class: 'btn primary' }, icon('send', 15), 'Enviar');
+    const m = modal({ title: 'Nova conversa no WhatsApp', body: h('div', { class: 'stack' },
+      h('label', { class: 'field' }, h('span', null, 'Número'), phone, h('small', { class: 'help' }, 'Com DDD. Para fora do Brasil, comece com + e o código do país.')),
+      h('label', { class: 'field' }, h('span', null, 'Mensagem'), text),
+      h('small', { class: 'help' }, 'Sai pelo WhatsApp da Fision. Use para atendimento: mensagens em massa para quem não pediu podem bloquear o número.')),
+    actions: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Voltar'), go] });
+    go.onclick = async () => {
+      go.disabled = true;
+      try { const r = await post(A('/wa-chats'), { phone: phone.value, body: text.value }); m.close(); toast('Mensagem enviada'); if (canal === 'sistema') canal = 'todos'; await reload(); open(`w${r.id}`); }
+      catch (e) { toast(e.message, 'error'); go.disabled = false; }
+    };
+  }
+  async function reload() {
+    const [d, w] = await Promise.all([get(A('/support')), waOn ? get(A('/wa-chats')).catch(() => null) : null]);
+    data = d; wa = w; renderList();
+  }
   const tick = async () => {
     if (!location.hash.startsWith('#/suporte')) { clearInterval(timer); return; }
     if (document.hidden) return;
     try {
       await reload();
-      if (selected && msgsEl && msgsEl.isConnected) { const r = await get(A(`/support/${selected}?after=${lastId}`)); addMsgs(r.messages); window.__supNavRefresh?.(); }
+      if (selected && msgsEl && msgsEl.isConnected) {
+        const isWa = selected[0] === 'w';
+        const r = await get(A(isWa ? `/wa-chats/${selected.slice(1)}?after=${lastId}` : `/support/${selected.slice(1)}?after=${lastId}`));
+        addMsgs(r.messages, isWa); window.__supNavRefresh?.();
+      }
     } catch { /* tenta de novo no próximo ciclo */ }
   };
   await reload();
@@ -1301,7 +1371,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', criou_funcionario: 'Cadastrou funcionário', criou_cargo: 'Criou cargo', alterou_cargo: 'Alterou cargo', excluiu_cargo: 'Excluiu cargo', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', criou_cupom: 'Criou cupom', alterou_cupom: 'Alterou cupom', excluiu_cupom: 'Excluiu cupom', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', criou_cupom: 'Criou cupom', respondeu_whatsapp: 'Respondeu no WhatsApp', alterou_conversa_whatsapp: 'Alterou situação de conversa do WhatsApp', iniciou_conversa_whatsapp: 'Iniciou conversa no WhatsApp', alterou_cupom: 'Alterou cupom', excluiu_cupom: 'Excluiu cupom', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

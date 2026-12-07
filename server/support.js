@@ -113,9 +113,12 @@ function registerAdmin({ adminRoute, log }) {
     const npsScore = nps.length ? Math.round(((nps.filter((n) => n >= 9).length - nps.filter((n) => n <= 6).length) / nps.length) * 100) : null;
     return { nps: npsScore, nps_answers: nps.length, items: rows.map((r) => ({ id: r.id, clinic_name: r.clinic_name, user_name: r.user_name, kind: r.kind, score: r.score, comment: r.comment, created_at: r.created_at })) };
   });
-  adminRoute('GET', '/api/admin/support/unread', async () => ({
-    unread: (await sql.unsafe('SELECT COALESCE(SUM(unread_admin),0)::int n FROM saas.support_tickets'))[0].n,
-  }));
+  // não lidas no menu: chat do sistema + WhatsApp (o WhatsApp só conta para administrador com acesso total)
+  adminRoute('GET', '/api/admin/support/unread', async (ctx) => {
+    const sys = (await sql.unsafe('SELECT COALESCE(SUM(unread_admin),0)::int n FROM saas.support_tickets'))[0].n;
+    const wa = ctx.admin.full ? (await sql.unsafe('SELECT COALESCE(SUM(unread),0)::int n FROM saas.wa_chats WHERE last_in_at IS NOT NULL'))[0].n : 0;
+    return { unread: sys + wa, system: sys, whatsapp: wa };
+  });
   adminRoute('GET', '/api/admin/support/:id', async (ctx) => {
     const id = Number(ctx.params.id);
     const t = Number.isInteger(id) ? await full(id) : null;

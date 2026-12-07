@@ -28,6 +28,9 @@ const DEFAULTS = {
   },
 };
 const AUTO_LABEL = { feedback_offer: 'Opinião com desconto (6º dia do teste)', trial_last: 'Último dia do teste grátis', trial_ended: 'Teste terminou (3 dias depois)', inactive: 'Assinante sem entrar há 7 dias' };
+// nome de cada tipo de envio automático, no histórico das conversas
+const AUTO_KIND = { boas_vindas: 'boas-vindas', agenda: 'agenda do dia', acompanhamento: 'acompanhamento do 3º dia',
+  ...Object.fromEntries(Object.entries(AUTO_LABEL).map(([k, v]) => [`auto:${k}`, v.toLowerCase()])) };
 const AUDIENCES = { todos: 'Todos que aceitaram', em_teste: 'Clínicas em teste grátis', assinantes: 'Clínicas assinantes', sem_assinatura: 'Teste terminou ou assinatura inativa' };
 const STOP_WORDS = ['sair', 'parar', 'pare', 'stop', 'descadastrar', 'cancelar inscricao', 'nao quero receber'];
 
@@ -60,6 +63,58 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
   }
   const connected = (a) => !!(a && a.state === 'open' && evo.enabled());
 
+  // ---------- Conversas (CRM): tudo o que entra e sai pelo número da Fision ----------
+  // chave da conversa: pelo número (sem o 9º dígito) ou, sem número, pelo jid @lid
+  function chatKeyOf(jids, number) {
+    const pn = number ? `${number}@s.whatsapp.net` : jids.find((j) => j.endsWith('@s.whatsapp.net'));
+    if (pn) { const d = pn.split('@')[0].replace(/\D/g, ''); return { key: phoneKey(d), phone: d, jid: pn }; }
+    const lid = jids.find((j) => j.endsWith('@lid'));
+    return lid ? { key: lid, phone: null, jid: lid } : null;
+  }
+  // texto legível de uma mensagem do WhatsApp (mídia vira uma etiqueta entre colchetes)
+  function msgText(m) {
+    const x = m.message || {};
+    const inner = x.ephemeralMessage?.message || x.viewOnceMessage?.message || x.viewOnceMessageV2?.message || x;
+    if (inner.conversation) return inner.conversation;
+    if (inner.extendedTextMessage?.text) return inner.extendedTextMessage.text;
+    const cap = (label, o) => (o?.caption ? `[${label}] ${o.caption}` : `[${label}]`);
+    if (inner.imageMessage) return cap('Imagem', inner.imageMessage);
+    if (inner.videoMessage) return cap('Vídeo', inner.videoMessage);
+    if (inner.audioMessage) return '[Áudio]';
+    if (inner.documentMessage) return `[Documento] ${inner.documentMessage.fileName || ''}`.trim();
+    if (inner.documentWithCaptionMessage) return `[Documento] ${inner.documentWithCaptionMessage.message?.documentMessage?.fileName || ''}`.trim();
+    if (inner.stickerMessage) return '[Figurinha]';
+    if (inner.locationMessage) return '[Localização]';
+    if (inner.contactMessage || inner.contactsArrayMessage) return '[Contato]';
+    if (inner.buttonsResponseMessage) return inner.buttonsResponseMessage.selectedDisplayText || '[Resposta]';
+    if (inner.listResponseMessage) return inner.listResponseMessage.title || '[Resposta]';
+    return null; // reações, confirmações de leitura etc.: não entram na conversa
+  }
+  // grava uma mensagem na conversa (cria a conversa se preciso). direction: 'in' | 'out'
+  // who: 'cliente' (recebida), 'equipe' (resposta pelo /admin), 'celular' (enviada pelo aparelho), 'auto' (automática)
+  async function recordMessage({ jids = [], number = null, waId = null, body, who, author = null, name = null, at = null }) {
+    const k = chatKeyOf(jids, number);
+    if (!k || !body) return null;
+    if (waId && (await sql.unsafe('SELECT 1 FROM saas.wa_chat_messages WHERE wa_id=$1', [waId]))[0]) return null; // eco de algo já gravado
+    const contact = (await sql.unsafe('SELECT clinic_id, user_id, name FROM saas.user_whatsapp WHERE phone_key=$1 OR jid = ANY($2::text[]) ORDER BY updated_at DESC LIMIT 1',
+      [k.phone ? k.key : '', jids.length ? jids : [k.jid]]))[0];
+    const incoming = who === 'cliente';
+    const [chat] = await sql.unsafe(`INSERT INTO saas.wa_chats(chat_key, jid, phone, name, clinic_id, user_id) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (chat_key) DO UPDATE SET jid=COALESCE(excluded.jid, saas.wa_chats.jid), phone=COALESCE(excluded.phone, saas.wa_chats.phone),
+        name=CASE WHEN $7 THEN excluded.name ELSE COALESCE(saas.wa_chats.name, excluded.name) END,
+        clinic_id=COALESCE(excluded.clinic_id, saas.wa_chats.clinic_id), user_id=COALESCE(excluded.user_id, saas.wa_chats.user_id)
+      RETURNING id`, [k.key, k.jid, k.phone, contact?.name || (incoming ? name : null) || null, contact?.clinic_id ?? null, contact?.user_id ?? null, !!contact?.name]);
+    const when = at ? new Date(at) : new Date();
+    const [msg] = await sql.unsafe(`INSERT INTO saas.wa_chat_messages(chat_id, wa_id, direction, author_name, body, created_at) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (wa_id) DO NOTHING RETURNING *`, [chat.id, waId, incoming ? 'in' : 'out', author, String(body).slice(0, 4000), when.toISOString()]);
+    if (!msg) return null;
+    const preview = String(body).slice(0, 160);
+    if (incoming) await sql.unsafe("UPDATE saas.wa_chats SET status='aberto', unread=unread+1, preview=$2, last_message_at=$3, last_in_at=$3 WHERE id=$1", [chat.id, preview, when.toISOString()]);
+    else if (who === 'auto') await sql.unsafe('UPDATE saas.wa_chats SET preview=$2, last_message_at=GREATEST(last_message_at, $3) WHERE id=$1', [chat.id, preview, when.toISOString()]);
+    else await sql.unsafe("UPDATE saas.wa_chats SET status=CASE WHEN status='resolvido' THEN status ELSE 'respondido' END, unread=0, preview=$2, last_message_at=$3 WHERE id=$1", [chat.id, preview, when.toISOString()]);
+    return { chatId: chat.id, message: msg };
+  }
+
   // envio registrado: a "ref" garante que a mesma mensagem nunca sai duas vezes
   async function deliver(a, { ref, kind, clinicId = null, userId = null, phone, text, timeoutMs }) {
     const number = waNumber(phone);
@@ -71,6 +126,9 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const r = await evo.sendText(a.instance, number, text.slice(0, 4000), { timeoutMs });
       await db().unsafe("UPDATE saas.wa_platform_log SET status='enviado' WHERE id=$1", [claim[0].id]);
       if (r.jid && userId) await db().unsafe('UPDATE saas.user_whatsapp SET jid=$3 WHERE clinic_id=$1 AND user_id=$2', [clinicId, userId, r.jid]).catch(() => {});
+      // fica no histórico da conversa (aparece em /admin → Suporte → Conversas se a pessoa responder)
+      await recordMessage({ number, jids: r.jid ? [r.jid] : [], waId: r.id, body: text.slice(0, 4000), who: 'auto', author: `Automática (${AUTO_KIND[kind] || (kind.startsWith('campanha:') ? 'campanha' : kind)})` })
+        .catch((e) => console.error('WhatsApp da Fision: mensagem automática não registrada na conversa', e.message));
       return { sent: true };
     } catch (e) {
       await db().unsafe("UPDATE saas.wa_platform_log SET status='falhou', error=$2 WHERE id=$1", [claim[0].id, String(e.message).slice(0, 300)]);
@@ -268,9 +326,16 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       if (event !== 'messages.upsert') return { received: true };
       for (const m of [].concat(body.data || [])) {
         const k = m.key || {};
-        if (k.fromMe) continue;
         const jids = [k.remoteJid, k.remoteJidAlt, k.senderPn, m.senderPn].filter((j) => typeof j === 'string' && /@(s\.whatsapp\.net|lid)$/.test(j));
-        if (!jids.length) continue;
+        if (!jids.length) continue; // grupos, status e listas de transmissão ficam de fora
+        // conversa no /admin: recebidas e também as enviadas pelo próprio celular (as do sistema já foram gravadas no envio)
+        const txt = msgText(m);
+        if (txt) {
+          const at = Number(m.messageTimestamp) ? Number(m.messageTimestamp) * 1000 : null;
+          await recordMessage({ jids, waId: k.id || null, body: txt, who: k.fromMe ? 'celular' : 'cliente', author: k.fromMe ? 'Celular da Fision' : (m.pushName || null), name: k.fromMe ? null : (m.pushName || null), at })
+            .catch((e) => console.error('WhatsApp da Fision: mensagem não registrada na conversa', e.message));
+        }
+        if (k.fromMe) continue;
         const text = String(m.message?.conversation || m.message?.extendedTextMessage?.text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
         if (!STOP_WORDS.includes(text)) continue;
         const keys = jids.filter((j) => j.endsWith('@s.whatsapp.net')).map((j) => phoneKey(j.split('@')[0]));
@@ -368,6 +433,75 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       await evo.sendText(a.instance, number, text);
       await log(ctx, 'testou_whatsapp_fision', `…${number.slice(-4)}`);
       return { ok: true };
+    });
+    // ---- Conversas do WhatsApp (CRM). Rotas fora da lista de permissões: só administrador com acesso total ----
+    const CHAT_ST = ['aberto', 'respondido', 'resolvido'];
+    const chatView = (c) => ({ id: c.id, name: c.name || null, phone: c.phone || null, jid: c.jid, clinic_id: c.clinic_id, clinic_name: c.clinic_name || null,
+      status: c.status, unread: c.unread, preview: c.preview, last_message_at: c.last_message_at, created_at: c.created_at });
+    const chatMsg = (m) => ({ id: m.id, direction: m.direction, author_name: m.author_name, body: m.body, created_at: m.created_at });
+    const getChat = async (id) => {
+      const c = Number.isInteger(Number(id)) ? (await sql.unsafe('SELECT w.*, c.name clinic_name FROM saas.wa_chats w LEFT JOIN saas.clinics c ON c.id=w.clinic_id WHERE w.id=$1', [Number(id)]))[0] : null;
+      if (!c) throw new HttpError(404, 'Conversa não encontrada');
+      return c;
+    };
+    const sendTo = async (c, text, ctx) => {
+      const a = await account();
+      if (!connected(a)) throw new HttpError(400, 'O WhatsApp da Fision está desconectado. Conecte em WhatsApp da Fision para responder.');
+      const r = await evo.sendText(a.instance, c.phone || c.jid, text);
+      const author = ctx.admin.name || 'Equipe Fision';
+      const rec = await recordMessage({ number: c.phone, jids: c.phone ? [] : [c.jid], waId: r.id, body: text, who: 'equipe', author });
+      // o eco do WhatsApp pode ter chegado antes (gravado como "celular"): corrige o autor
+      if (!rec && r.id) await sql.unsafe("UPDATE saas.wa_chat_messages SET author_name=$2 WHERE wa_id=$1", [r.id, author]);
+      return rec?.message || (r.id ? (await sql.unsafe('SELECT * FROM saas.wa_chat_messages WHERE wa_id=$1', [r.id]))[0] : null);
+    };
+    adminRoute('GET', '/api/admin/wa-chats', async () => {
+      const a = await account();
+      const rows = await sql.unsafe(`SELECT w.*, c.name clinic_name FROM saas.wa_chats w LEFT JOIN saas.clinics c ON c.id=w.clinic_id
+        WHERE w.last_in_at IS NOT NULL ORDER BY (w.status='resolvido'), w.last_message_at DESC LIMIT 300`);
+      const count = (await sql.unsafe('SELECT status, COUNT(*)::int n, COALESCE(SUM(unread),0)::int u FROM saas.wa_chats WHERE last_in_at IS NOT NULL GROUP BY status'))
+        .reduce((o, r) => { o[r.status] = r.n; o.unread += r.u; return o; }, { aberto: 0, respondido: 0, resolvido: 0, unread: 0 });
+      return { connected: connected(a), phone: a?.phone || null, count, chats: rows.map(chatView) };
+    });
+    adminRoute('GET', '/api/admin/wa-chats/:id', async (ctx) => {
+      const c = await getChat(ctx.params.id);
+      const after = Number(ctx.query.get('after')) || 0;
+      const msgs = await sql.unsafe('SELECT * FROM (SELECT * FROM saas.wa_chat_messages WHERE chat_id=$1 AND id>$2 ORDER BY id DESC LIMIT 500) x ORDER BY id', [c.id, after]);
+      if (c.unread) await sql.unsafe('UPDATE saas.wa_chats SET unread=0 WHERE id=$1', [c.id]);
+      return { chat: chatView({ ...c, unread: 0 }), messages: msgs.map(chatMsg) };
+    });
+    adminRoute('POST', '/api/admin/wa-chats/:id/messages', async (ctx) => {
+      const c = await getChat(ctx.params.id);
+      const text = String(ctx.body?.body ?? '').replace(/\r\n/g, '\n').trim();
+      if (!text) throw new HttpError(400, 'Escreva a mensagem');
+      if (text.length > 4000) throw new HttpError(400, 'A mensagem pode ter até 4000 caracteres');
+      const m = await sendTo(c, text, ctx);
+      await sql.unsafe('UPDATE saas.wa_chats SET status=$2, unread=0 WHERE id=$1', [c.id, ctx.body?.resolve ? 'resolvido' : 'respondido']);
+      await log(ctx, 'respondeu_whatsapp', c.phone ? `…${c.phone.slice(-4)}` : `#${c.id}`);
+      return m ? chatMsg(m) : { ok: true };
+    });
+    adminRoute('PUT', '/api/admin/wa-chats/:id', async (ctx) => {
+      const c = await getChat(ctx.params.id);
+      const st = String(ctx.body?.status || '');
+      if (!CHAT_ST.includes(st)) throw new HttpError(400, 'Situação inválida');
+      await sql.unsafe('UPDATE saas.wa_chats SET status=$2 WHERE id=$1', [c.id, st]);
+      await log(ctx, 'alterou_conversa_whatsapp', `#${c.id}`, { situacao: st });
+      return { ok: true };
+    });
+    // nova conversa: manda a primeira mensagem para um número
+    adminRoute('POST', '/api/admin/wa-chats', async (ctx) => {
+      const number = waNumber(ctx.body?.phone);
+      if (!number) throw new HttpError(400, 'Informe o número com o DDD (e o código do país, se não for do Brasil)');
+      const text = String(ctx.body?.body ?? '').replace(/\r\n/g, '\n').trim();
+      if (!text) throw new HttpError(400, 'Escreva a mensagem');
+      if (text.length > 4000) throw new HttpError(400, 'A mensagem pode ter até 4000 caracteres');
+      const key = phoneKey(number);
+      await sql.unsafe(`INSERT INTO saas.wa_chats(chat_key, jid, phone) VALUES ($1,$2,$3) ON CONFLICT (chat_key) DO NOTHING`, [key, `${number}@s.whatsapp.net`, number]);
+      const c = (await sql.unsafe('SELECT * FROM saas.wa_chats WHERE chat_key=$1', [key]))[0];
+      await sendTo(c, text, ctx);
+      // aparece na lista mesmo antes da resposta
+      await sql.unsafe("UPDATE saas.wa_chats SET last_in_at=COALESCE(last_in_at, now()), status='respondido', unread=0 WHERE id=$1", [c.id]);
+      await log(ctx, 'iniciou_conversa_whatsapp', `…${number.slice(-4)}`);
+      return { id: c.id };
     });
     adminRoute('GET', '/api/admin/whatsapp/contacts', async () => {
       const rows = await sql.unsafe('SELECT w.*, c.name clinic_name FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id WHERE w.phone IS NOT NULL ORDER BY w.updated_at DESC LIMIT 1000');

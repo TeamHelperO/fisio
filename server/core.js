@@ -542,6 +542,31 @@ CREATE TABLE IF NOT EXISTS saas.coupon_redemptions (
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS coupon_id integer REFERENCES saas.coupons(id) ON DELETE SET NULL;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS mp_coupon_left integer;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS feedback_offer_at timestamptz;
+-- Conversas do WhatsApp da Fision (CRM em /admin → Suporte → Conversas, etiqueta "WhatsApp")
+-- chat_key: número (chave sem o 9º dígito) ou o jid @lid quando o WhatsApp não informa o número
+CREATE TABLE IF NOT EXISTS saas.wa_chats (
+  id serial PRIMARY KEY,
+  chat_key text NOT NULL UNIQUE,
+  jid text, phone text, name text,
+  clinic_id integer REFERENCES saas.clinics(id) ON DELETE SET NULL, user_id integer,
+  status text NOT NULL DEFAULT 'aberto',
+  unread integer NOT NULL DEFAULT 0,
+  preview text,
+  last_message_at timestamptz NOT NULL DEFAULT now(),
+  last_in_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wa_chats_last ON saas.wa_chats(last_message_at DESC) WHERE last_in_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS saas.wa_chat_messages (
+  id serial PRIMARY KEY,
+  chat_id integer NOT NULL REFERENCES saas.wa_chats(id) ON DELETE CASCADE,
+  wa_id text UNIQUE,
+  direction text NOT NULL,
+  author_name text,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wa_chat_messages_chat ON saas.wa_chat_messages(chat_id, id);
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.
