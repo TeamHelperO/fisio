@@ -542,6 +542,10 @@ CREATE TABLE IF NOT EXISTS saas.coupon_redemptions (
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS coupon_id integer REFERENCES saas.coupons(id) ON DELETE SET NULL;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS mp_coupon_left integer;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS feedback_offer_at timestamptz;
+-- diagnóstico do recebimento: último aviso válido da Evolution e último com segredo errado
+ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_at timestamptz;
+ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_event text;
+ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_bad_hook_at timestamptz;
 -- Conversas do WhatsApp da Fision (CRM em /admin → Suporte → Conversas, etiqueta "WhatsApp")
 -- chat_key: número (chave sem o 9º dígito) ou o jid @lid quando o WhatsApp não informa o número
 CREATE TABLE IF NOT EXISTS saas.wa_chats (

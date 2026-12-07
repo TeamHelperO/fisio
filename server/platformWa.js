@@ -314,9 +314,15 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const key = `pwahook|${ctx.ip}`; await checkRate(key);
       const a = await account();
       const given = sha(String(ctx.params.secret || ''));
-      if (!a?.hook_hash || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(a.hook_hash))) { await failRate(key, 20, 30); return { received: true }; }
+      if (!a?.hook_hash || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(a.hook_hash))) {
+        await failRate(key, 20, 30);
+        if (a) await sql.unsafe('UPDATE saas.platform_whatsapp SET last_bad_hook_at=now() WHERE id=1').catch(() => {});
+        console.warn('WhatsApp da Fision: aviso recebido com endereço antigo ou inválido (use "Reconfigurar recebimento de mensagens" no /admin)');
+        return { received: true };
+      }
       let body = {}; try { body = JSON.parse(ctx.rawBody?.toString('utf8') || '{}'); } catch { return { received: true }; }
       const event = String(body.event || '').toLowerCase().replace(/_/g, '.');
+      await sql.unsafe('UPDATE saas.platform_whatsapp SET last_hook_at=now(), last_hook_event=$1 WHERE id=1', [event.slice(0, 60) || null]).catch(() => {});
       if (event === 'connection.update') {
         const st = body.data?.state;
         if (st === 'open') { const phone = await evo.owner(a.instance).catch(() => null); await sql.unsafe("UPDATE saas.platform_whatsapp SET state='open', phone=COALESCE($1, phone), connected_at=COALESCE(connected_at, now()), updated_at=now() WHERE id=1", [phone]); }
@@ -432,6 +438,31 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const text = String(ctx.body.text || '').trim().slice(0, 4000) || 'Mensagem de teste do WhatsApp da Fision ✅';
       await evo.sendText(a.instance, number, text);
       await log(ctx, 'testou_whatsapp_fision', `…${number.slice(-4)}`);
+      return { ok: true };
+    });
+    // ---- Recebimento de mensagens: diagnóstico e conserto do aviso (webhook) sem ler o QR Code de novo ----
+    const hookBase = () => `${APP_URL}/api/fision-wa/webhook/`;
+    adminRoute('GET', '/api/admin/whatsapp/webhook', async () => {
+      const a = await account();
+      const out = { last_hook_at: a?.last_hook_at || null, last_hook_event: a?.last_hook_event || null, last_bad_hook_at: a?.last_bad_hook_at || null, expected_host: new URL(APP_URL).host, check: null };
+      if (!a?.instance || !evo.enabled()) return out;
+      try {
+        const w = await evo.findWebhook(a.instance);
+        let host = null; try { host = w?.url ? new URL(w.url).host : null; } catch { host = null; }
+        const evs = (w?.events || []).map((e) => e.toUpperCase().replace(/\./g, '_'));
+        out.check = { found: !!w?.url, enabled: !!w?.enabled, host, right_address: !!w?.url && w.url.startsWith(hookBase()),
+          messages: !evs.length || evs.includes('MESSAGES_UPSERT'), events: evs };
+      } catch (e) { out.check = { error: e.message }; }
+      return out;
+    });
+    adminRoute('POST', '/api/admin/whatsapp/webhook/fix', async (ctx) => {
+      const a = await account();
+      if (!a?.instance) throw new HttpError(400, 'Conecte o WhatsApp da Fision primeiro.');
+      const secret = crypto.randomBytes(24).toString('base64url');
+      try { await evo.setWebhook(a.instance, hookBase() + secret); }
+      catch (e) { throw new HttpError(502, e.upstream ? `O servidor da Evolution recusou a configuração do aviso (código ${e.upstream}${e.detail ? `: ${e.detail}` : ''}).` : e.message); }
+      await sql.unsafe('UPDATE saas.platform_whatsapp SET hook_hash=$1, updated_at=now() WHERE id=1', [sha(secret)]);
+      await log(ctx, 'reconfigurou_aviso_whatsapp_fision', a.instance);
       return { ok: true };
     });
     // ---- Conversas do WhatsApp (CRM). Rotas fora da lista de permissões: só administrador com acesso total ----

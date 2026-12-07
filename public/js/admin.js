@@ -360,6 +360,42 @@ async function whatsapp(view) {
   }
   view.append(card('Conexão', connBody));
 
+  // recebimento de mensagens (aviso da Evolution → Suporte → Conversas)
+  if (d.state === 'open') {
+    const recvBody = h('div', { class: 'card-body stack' }, loading());
+    const fix = h('button', { class: 'btn primary' }, icon('settings', 15), 'Reconfigurar recebimento de mensagens');
+    fix.onclick = async () => {
+      fix.disabled = true;
+      try { await post(A('/whatsapp/webhook/fix')); toast('Recebimento reconfigurado. Mande uma mensagem de teste para o número da Fision.'); await loadRecv(); }
+      catch (e) { toast(e.message, 'error'); }
+      fix.disabled = false;
+    };
+    const loadRecv = async () => {
+      let w;
+      try { w = await get(A('/whatsapp/webhook')); } catch (e) { recvBody.replaceChildren(h('div', { class: 'notice' }, icon('alert'), e.message)); return; }
+      const c = w.check;
+      const problems = [];
+      if (c?.error) problems.push(`Não foi possível consultar a Evolution: ${c.error}`);
+      else if (c) {
+        if (!c.found) problems.push('A Evolution não tem nenhum endereço de aviso configurado para este número.');
+        else {
+          if (!c.enabled) problems.push('O aviso está desligado na Evolution.');
+          if (!c.right_address) problems.push(`O aviso aponta para outro endereço (${c.host || 'desconhecido'}), não para ${w.expected_host} com o código atual.`);
+          if (!c.messages) problems.push('O aviso não inclui as mensagens recebidas (evento MESSAGES_UPSERT).');
+        }
+      }
+      if (w.last_bad_hook_at && (!w.last_hook_at || new Date(w.last_bad_hook_at) > new Date(w.last_hook_at))) problems.push(`Chegaram avisos com um código antigo (último em ${fmtTs(w.last_bad_hook_at)}): eles são ignorados.`);
+      recvBody.replaceChildren(
+        h('p', { style: { margin: 0 } }, 'As mensagens que chegam no número da Fision aparecem em ', h('a', { href: '#/suporte' }, 'Suporte → Conversas'), ' (só para administradores com acesso total).'),
+        h('p', { style: { margin: 0 } }, h('b', null, 'Último aviso recebido do WhatsApp: '), w.last_hook_at ? `${fmtTs(w.last_hook_at)}${w.last_hook_event ? ` (${w.last_hook_event})` : ''}` : 'nenhum desde esta atualização'),
+        problems.length ? h('div', { class: 'notice' }, icon('alert'), h('div', null, h('b', null, 'Encontramos um problema: '), problems.map((p) => h('div', null, p)), h('div', null, 'Clique em "Reconfigurar recebimento de mensagens". Não precisa ler o QR Code de novo.')))
+          : c && !c.error ? h('div', { class: 'notice ok' }, icon('check'), h('div', null, 'O aviso está configurado para este sistema. Se as mensagens não aparecerem, reconfigure mesmo assim e mande um teste.')) : null,
+        h('div', null, fix));
+    };
+    view.append(h('div', { style: { height: '16px' } }), card('Recebimento de mensagens', recvBody));
+    loadRecv();
+  }
+
   // mensagens automáticas
   const st = d.settings;
   const vars = (list) => h('small', { class: 'help' }, 'Variáveis: ', list.map((v) => h('code', { style: { marginRight: '6px' } }, `{${v}}`)));
@@ -1371,7 +1407,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', criou_funcionario: 'Cadastrou funcionário', criou_cargo: 'Criou cargo', alterou_cargo: 'Alterou cargo', excluiu_cargo: 'Excluiu cargo', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', criou_cupom: 'Criou cupom', respondeu_whatsapp: 'Respondeu no WhatsApp', alterou_conversa_whatsapp: 'Alterou situação de conversa do WhatsApp', iniciou_conversa_whatsapp: 'Iniciou conversa no WhatsApp', alterou_cupom: 'Alterou cupom', excluiu_cupom: 'Excluiu cupom', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', criou_cupom: 'Criou cupom', respondeu_whatsapp: 'Respondeu no WhatsApp', reconfigurou_aviso_whatsapp_fision: 'Reconfigurou o recebimento do WhatsApp da Fision', alterou_conversa_whatsapp: 'Alterou situação de conversa do WhatsApp', iniciou_conversa_whatsapp: 'Iniciou conversa no WhatsApp', alterou_cupom: 'Alterou cupom', excluiu_cupom: 'Excluiu cupom', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

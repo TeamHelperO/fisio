@@ -73,6 +73,17 @@ module.exports = {
     try { await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }, { quiet: true }); }
     catch { await call('POST', `/webhook/set/${enc(name)}`, { url: webhookUrl, enabled: true, webhook_by_events: false, events: EVENTS }).catch(() => {}); }
   },
+  // (re)configura só o aviso (webhook) de uma instância já existente, sem mexer na conexão
+  async setWebhook(name, webhookUrl) {
+    try { await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }, { quiet: true }); }
+    catch { await call('POST', `/webhook/set/${enc(name)}`, { url: webhookUrl, enabled: true, webhook_by_events: false, events: EVENTS }); }
+  },
+  // aviso (webhook) configurado hoje na Evolution: { enabled, url, events }
+  async findWebhook(name) {
+    const r = await call('GET', `/webhook/find/${enc(name)}`, null, { quiet: true }).catch((e) => { if (e.upstream === 404) return null; throw e; });
+    const w = r?.webhook || r || {};
+    return { enabled: w.enabled !== false && !!w.url, url: w.url || null, events: [].concat(w.events || []).map(String) };
+  },
   // QR Code para escanear (data:image/png;base64,...) — enquanto a instância não estiver conectada
   async connect(name) {
     const r = await call('GET', `/instance/connect/${enc(name)}`);
