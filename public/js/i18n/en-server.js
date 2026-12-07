@@ -250,4 +250,17 @@ export default {
   'Quem': 'Who',
   'Quando': 'When',
   'O quê': 'What',
+  // cupons, sugestões e pesquisa da opinião
+  "A clínica já tem uma assinatura. O cupom vale para novas assinaturas.": "The clinic already has a subscription. Coupons apply to new subscriptions.",
+  "Digite o código do cupom": "Enter the coupon code",
+  "Cupom não encontrado. Confira o código.": "Coupon not found. Check the code.",
+  "Cupom inválido ou desativado": "Invalid or disabled coupon",
+  "Este cupom expirou": "This coupon has expired",
+  "Este cupom já atingiu o limite de usos": "This coupon has reached its usage limit",
+  "Sua clínica já usou este cupom": "Your clinic has already used this coupon",
+  "Este cupom é liberado quando você responde a pesquisa de opinião, em \"Sugestões\".": "This coupon is unlocked when you answer the feedback survey in \"Suggestions\".",
+  "Escolha uma nota para o sistema": "Choose a rating for the system",
+  "Conte com um pouco mais de detalhe o que podemos melhorar": "Tell us in a bit more detail what we could improve",
+  "Escreva sua sugestão": "Write your suggestion",
+  "Muitas sugestões em pouco tempo. Aguarde alguns minutos.": "Too many suggestions in a short time. Please wait a few minutes.",
 };

@@ -5,6 +5,7 @@
 const { sql, q, als, withClinic, getClinic, signToken } = require('./core');
 const templates = require('./emailTemplates');
 const { sendTemplate } = require('./notify');
+const coupons = require('./coupons');
 
 module.exports = function lifecycle({ clinicAccess, APP_URL }) {
   const day = 86400e3;
@@ -85,12 +86,20 @@ module.exports = function lifecycle({ clinicAccess, APP_URL }) {
     if (!paying && !c.subscription_status && trialEnd > now) {
       // fase 1 — ativação durante o teste grátis
       const u = await usage(c);
+      // 6º dia: convite para dar opinião em troca do cupom (substitui o "Como está sendo?" enquanto o cupom estiver ativo)
+      const offer = coupons.offerEligible(c, now) && !c.feedback_offer_at ? await coupons.offerCoupon() : null;
+      if (offer) {
+        const desconto = c.lang === 'en'
+          ? `${offer.percent}% off ${offer.months === 0 ? 'every month' : offer.months === 1 ? 'your first month' : `your first ${offer.months} months`}`
+          : `${offer.percent}% de desconto ${coupons.monthsLabel(offer.months)}`;
+        steps.push(['jornada_cupom_opiniao', 'j:cupom', true, { desconto }, 'sugestoes?oferta=1']);
+      }
       steps.push(
         ['jornada_primeiro_paciente', 'j:paciente', ageDays >= 1 && u.patients === 0, {}, 'pacientes/novo'],
         ['jornada_agenda', 'j:agenda', ageDays >= 2 && u.appts === 0, {}, 'agenda'],
         ['jornada_evolucao', 'j:evolucao', ageDays >= 3 && u.records === 0, {}, 'evolucoes'],
         ['jornada_parabens', 'j:parabens', ageDays >= 4 && u.patients > 0 && u.appts > 0 && u.records > 0, {}, 'dashboard'],
-        ['jornada_opiniao', 'j:opiniao', ageDays >= 5, {}, 'opiniao?tipo=teste&nota=']);
+        ['jornada_opiniao', 'j:opiniao', ageDays >= 5 && !offer && !done.has('j:cupom'), {}, 'opiniao?tipo=teste&nota=']);
     } else if (paying) {
       // fase 2 — assinantes: resumo do mês, sentimos sua falta e nota de 0 a 10
       const today = localYmd(new Date(now), c.timezone);

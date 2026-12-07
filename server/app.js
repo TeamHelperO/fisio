@@ -12,6 +12,7 @@ const notify = require('./notify');
 const config = require('./config');
 const metacapi = require('./metacapi');
 const affiliates = require('./affiliates');
+const coupons = require('./coupons');
 
 const ON_VERCEL = !!process.env.VERCEL;
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : ON_VERCEL;
@@ -158,6 +159,12 @@ function clinicInfo(c) {
     last_payment_id: c.last_payment_id || null, last_payment_at: c.last_payment_at || null, capi: metacapi.enabled(),
     affiliate_program: affiliates.programOn(),
   };
+}
+// clinicInfo + cupom escolhido e convite da opinião (consulta o banco)
+async function billingInfo(c) {
+  let extra = { coupon: null, feedback_offer: null };
+  try { extra = await coupons.clinicView(c); } catch (e) { console.error('Cupons:', e.message); }
+  return { ...clinicInfo(c), ...extra };
 }
 
 // ====================== Auditoria ======================
@@ -454,7 +461,7 @@ route('POST', '/api/logout', async (ctx) => {
 }, { always: true });
 
 route('GET', '/api/me', async (ctx) => ({ user: { ...ctx.user, email_verified: await emailVerified(ctx.clinic.id, ctx.user.id),
-  tour_done: !!(await q.get('SELECT 1 FROM settings WHERE key=?', `tour_done_u${ctx.user.id}`)) }, settings: await getSettings(), clinic: clinicInfo(ctx.clinic) }));
+  tour_done: !!(await q.get('SELECT 1 FROM settings WHERE key=?', `tour_done_u${ctx.user.id}`)) }, settings: await getSettings(), clinic: await billingInfo(ctx.clinic) }));
 // tutorial do primeiro acesso: concluído ou pulado (não aparece mais para este usuário)
 route('POST', '/api/me/tour', async (ctx) => {
   await q.run("INSERT INTO settings(key,value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", `tour_done_u${ctx.user.id}`, new Date().toISOString());
@@ -1907,7 +1914,7 @@ route('POST', '/api/public/sign/:token', async (ctx) => {
 }, { public: true });
 
 // ====================== Assinatura (Stripe) ======================
-route('GET', '/api/billing', async (ctx) => clinicInfo(ctx.clinic), { always: true });
+route('GET', '/api/billing', async (ctx) => billingInfo(ctx.clinic), { always: true });
 route('POST', '/api/billing/checkout', async (ctx) => {
   requireRole(ctx.user, ['admin']);
   if (!stripe.enabled()) throw new HttpError(503, 'A cobrança ainda não foi configurada na plataforma.');
@@ -1923,15 +1930,18 @@ route('POST', '/api/billing/checkout', async (ctx) => {
   const foreign = (c.currency || 'BRL') !== 'BRL';
   const price = foreign ? config.get('STRIPE_PRICE_ID_USD') : stripe.priceId();
   if (!price) throw new HttpError(503, 'A assinatura em dólar ainda não foi configurada. Fale com o suporte da Fision.');
+  // cupom da Fision vira desconto do Stripe (o Stripe não aceita cupom aplicado e campo de código ao mesmo tempo)
+  const cp = await coupons.forCheckout(c);
+  const discount = cp ? { 'discounts[0][coupon]': await stripe.ensureCoupon(cp) } : { allow_promotion_codes: 'true' };
   const session = await stripe.request('POST', '/v1/checkout/sessions', {
     mode: 'subscription', customer, client_reference_id: String(c.id), locale: (c.lang || 'pt') === 'pt' ? 'pt-BR' : 'en',
     'line_items[0][price]': price, 'line_items[0][quantity]': '1',
     'subscription_data[metadata][clinic_id]': String(c.id), 'metadata[clinic_id]': String(c.id),
-    allow_promotion_codes: 'true',
+    ...discount,
     success_url: `${APP_URL}/app#/configuracoes/assinatura?status=ok`,
     cancel_url: `${APP_URL}/app#/configuracoes/assinatura?status=cancelado`,
   });
-  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id);
+  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, cp ? { cupom: cp.code } : null);
   await saveBrowserIds(ctx, c.id);
   return { url: session.url };
 }, { always: true });
@@ -1941,6 +1951,46 @@ route('POST', '/api/billing/portal', async (ctx) => {
   if (!ctx.clinic.stripe_customer_id) throw new HttpError(400, 'A clínica ainda não tem assinatura.');
   const s = await stripe.request('POST', '/v1/billing_portal/sessions', { customer: ctx.clinic.stripe_customer_id, return_url: `${APP_URL}/app#/configuracoes/assinatura` });
   return { url: s.url };
+}, { always: true });
+
+// ---- Cupom de desconto (vale para a próxima assinatura) ----
+route('POST', '/api/billing/coupon', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  const cp = await coupons.apply(ctx.clinic, ctx.body?.code);
+  await audit(ctx, 'aplicou_cupom', 'clinic', ctx.clinic.id, null, { cupom: cp.code });
+  return billingInfo(await getClinic(ctx.clinic.id));
+}, { always: true });
+route('DELETE', '/api/billing/coupon', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  await coupons.remove(ctx.clinic);
+  return billingInfo(await getClinic(ctx.clinic.id));
+}, { always: true });
+
+// ---- Sugestões (para todos) e pesquisa de opinião do teste grátis (libera o cupom da opinião) ----
+const SUGGESTION_RATING = { 1: '😞 Muito ruim', 2: '😕 Ruim', 3: '😐 Regular', 4: '🙂 Bom', 5: '😀 Ótimo' };
+route('POST', '/api/suggestions', async (ctx) => {
+  const b = ctx.body || {};
+  const field = (k, max = 2000) => String(b[k] ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
+  const rating = String(b.rating ?? '');
+  const likes = field('likes'); const improve = field('improve'); const how = field('how');
+  const offer = !!b.offer;
+  if (offer) {
+    if (!SUGGESTION_RATING[rating]) throw new HttpError(400, 'Escolha uma nota para o sistema');
+    if (improve.length < 15) throw new HttpError(400, 'Conte com um pouco mais de detalhe o que podemos melhorar');
+  } else if (!improve && !likes && !how) throw new HttpError(400, 'Escreva sua sugestão');
+  const recent = (await currentSql().unsafe("SELECT COUNT(*)::int n FROM saas.feedback WHERE clinic_id=$1 AND kind IN ('sugestao','oferta') AND created_at > now() - interval '10 minutes'", [ctx.clinic.id]))[0].n;
+  if (recent >= 10) throw new HttpError(429, 'Muitas sugestões em pouco tempo. Aguarde alguns minutos.');
+  const comment = [
+    likes && `O que mais gosta: ${likes}`,
+    improve && `O que melhorar: ${improve}`,
+    how && `Como deveria funcionar: ${how}`,
+  ].filter(Boolean).join('\n\n');
+  const kind = offer ? 'oferta' : 'sugestao';
+  await currentSql().unsafe('INSERT INTO saas.feedback(clinic_id, user_id, user_name, kind, score, comment) VALUES ($1,$2,$3,$4,$5,$6)',
+    [ctx.clinic.id, ctx.user.id, ctx.user.name, kind, SUGGESTION_RATING[rating] ? rating : '-', comment || null]);
+  const granted = offer ? await coupons.grantOffer(ctx.clinic) : null;
+  await audit(ctx, offer ? 'respondeu_pesquisa' : 'enviou_sugestao', 'clinic', ctx.clinic.id, null, granted ? { cupom: granted.code } : null);
+  return { ok: true, coupon: granted, clinic: await billingInfo(await getClinic(ctx.clinic.id)) };
 }, { always: true });
 
 // ---- API de Conversões do Meta ----
@@ -1958,6 +2008,7 @@ async function subscriptionPaid(clinicId, paymentId, amount, provider) {
     ON CONFLICT (payment_id) DO NOTHING RETURNING payment_id`, [paymentId, clinicId, provider, value]);
   if (!fresh.length) return; // o mesmo pagamento já foi contado (webhook repetido)
   await currentSql().unsafe('UPDATE saas.clinics SET last_payment_id=$2, last_payment_at=now() WHERE id=$1', [clinicId, paymentId]);
+  try { await coupons.onPaid(clinicId, paymentId, provider, mp); } catch (e) { console.error('Cupom: uso não registrado', paymentId, e.message); }
   try { await affiliates.onFirstPayment(clinicId, paymentId, value); } catch (e) { console.error('Afiliados: comissão não registrada', paymentId, e.message); }
   if (!metacapi.enabled()) { await currentSql().unsafe("UPDATE saas.subscription_payments SET capi_status='desligado' WHERE payment_id=$1", [paymentId]); return; }
   const c = await getClinic(clinicId);
@@ -2057,17 +2108,20 @@ route('POST', '/api/billing/mp/checkout', async (ctx) => {
   if (['active', 'trialing', 'past_due'].includes(c.subscription_status)) throw new HttpError(400, 'A clínica já tem uma assinatura ativa.');
   const email = String(ctx.body?.payer_email || ctx.user.email).trim().toLowerCase();
   if (!EMAIL_RE.test(email) || email.length > 200) throw new HttpError(400, 'Informe um e-mail válido');
+  // com cupom: a assinatura nasce com o valor com desconto e volta ao preço cheio depois (coupons.onPaid)
+  const cp = await coupons.forCheckout(c);
+  const amount = cp ? coupons.discounted(mp.price(), cp.percent) : mp.price();
   const pre = await mp.request('POST', '/preapproval', {
-    reason: 'Fision — assinatura mensal',
+    reason: cp ? `Fision — assinatura mensal (cupom ${cp.code}: ${cp.percent}% ${coupons.monthsLabel(cp.months)})` : 'Fision — assinatura mensal',
     external_reference: String(c.id),
     payer_email: email,
-    auto_recurring: { frequency: 1, frequency_type: 'months', transaction_amount: mp.price(), currency_id: 'BRL' },
+    auto_recurring: { frequency: 1, frequency_type: 'months', transaction_amount: amount, currency_id: 'BRL' },
     back_url: `${APP_URL}/app#/configuracoes/assinatura?status=ok`,
     status: 'pending',
   });
   if (!pre.id || !pre.init_point) throw new HttpError(502, 'Resposta inesperada do Mercado Pago. Tente novamente.');
-  await q.run('UPDATE saas.clinics SET mp_preapproval_id=? WHERE id=?', pre.id, c.id);
-  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, { provedor: 'mercadopago' });
+  await q.run('UPDATE saas.clinics SET mp_preapproval_id=?, mp_coupon_left=? WHERE id=?', pre.id, cp && cp.months > 0 ? cp.months : null, c.id);
+  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, { provedor: 'mercadopago', ...(cp ? { cupom: cp.code } : {}) });
   await saveBrowserIds(ctx, c.id);
   return { url: pre.init_point };
 }, { always: true });
@@ -2096,7 +2150,7 @@ route('POST', '/api/billing/mp/refresh', async (ctx) => {
   requireRole(ctx.user, ['admin']);
   const c = ctx.clinic;
   if (mp.enabled() && c.mp_preapproval_id) await syncPreapproval(await getPreapproval(c.mp_preapproval_id));
-  return clinicInfo(await getClinic(c.id));
+  return billingInfo(await getClinic(c.id));
 }, { always: true });
 
 route('POST', '/api/billing/mp/cancel', async (ctx) => {
@@ -2108,7 +2162,7 @@ route('POST', '/api/billing/mp/cancel', async (ctx) => {
   await mp.request('PUT', `/preapproval/${encodeURIComponent(c.mp_preapproval_id)}`, { status: 'cancelled' });
   await syncPreapproval(await getPreapproval(c.mp_preapproval_id));
   await audit(ctx, 'cancelou_assinatura', 'clinic', c.id, null, { provedor: 'mercadopago' });
-  return clinicInfo(await getClinic(c.id));
+  return billingInfo(await getClinic(c.id));
 }, { always: true });
 
 // Notificações (webhook) do Mercado Pago

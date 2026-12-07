@@ -3,6 +3,7 @@ import { get, post } from './api.js';
 import { phoneField } from './phone.js';
 import { mountSupport, unmountSupport } from './support.js';
 import { opinionPage } from './pages/opinion.js';
+import { suggestionsPage, offerLabel } from './pages/suggestions.js';
 import { state, isClinical, go, getRoute, DEMO } from './state.js';
 import { LANG, CURRENCY, setLang, chosenLang, onLang } from './i18n.js';
 import { dashboardPage } from './pages/dashboard.js';
@@ -31,6 +32,7 @@ const NAV = [
   ['agenda', 'Agenda', 'calendar'],
   ['financeiro', 'Financeiro', 'wallet'],
   ['relatorios', 'Relatórios', 'file'],
+  ['sugestoes', 'Sugestões', 'send'],
   ['configuracoes', 'Configurações', 'settings'],
 ];
 
@@ -264,6 +266,15 @@ function billingBanner() {
   return null;
 }
 
+// Convite do 6º dia do teste: opinião em troca de desconto na assinatura
+function offerBanner() {
+  const o = state.clinic?.feedback_offer;
+  if (DEMO || !o || o.done) return null;
+  return h('div', { class: 'billing-banner offer-banner' }, h('span', { class: 'emo', 'aria-hidden': 'true' }, '🎁'),
+    h('span', null, h('b', null, tr('Ganhe {0}. ').replace('{0}', offerLabel(o))), 'Conte em 2 minutos o que está achando da Fision e o que podemos melhorar.'),
+    h('a', { class: 'btn sm primary', href: '#/sugestoes?oferta=1' }, 'Dar minha opinião'));
+}
+
 // ---------------- Layout ----------------
 let shell = null;
 function buildShell() {
@@ -286,6 +297,7 @@ function buildShell() {
       DEMO ? h('div', { class: 'demo-banner' }, h('span', null, h('b', null, 'Demonstração'), ' · dados fictícios, salvos só neste navegador. Não insira dados reais de pacientes.'), h('button', { class: 'btn sm', onclick: resetDemo }, 'Restaurar dados de exemplo')) : null,
       verifyBanner(),
       billingBanner(),
+      offerBanner(),
       content));
   app.addEventListener('click', (e) => { if (app.classList.contains('menu-open') && e.target === app) app.classList.remove('menu-open'); });
   root.replaceChildren(app);
@@ -324,6 +336,7 @@ const ROUTES = [
   [/^relatorios$/, () => reportsPage],
   [/^configuracoes(?:\/(\w+))?$/, () => settingsPage],
   [/^opiniao$/, () => opinionPage],
+  [/^sugestoes$/, () => suggestionsPage],
 ];
 
 let renderSeq = 0;

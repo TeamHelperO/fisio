@@ -37,6 +37,7 @@ const PERMS = [
   ['emails', 'E-mails', 'Editar modelos de e-mail e ver o histórico de envios'],
   ['campanhas', 'Campanhas de e-mail', 'Criar e enviar campanhas de e-mail marketing'],
   ['afiliados', 'Afiliados', 'Ver afiliados, alterar a taxa e marcar comissões como pagas'],
+  ['cupons', 'Cupons', 'Criar, alterar e desativar cupons de desconto da assinatura'],
   ['auditoria', 'Registro de ações', 'Ver o que cada pessoa fez no painel'],
 ];
 const PERM_KEYS = new Set(PERMS.map(([k]) => k));
@@ -56,6 +57,7 @@ function permFor(method, path) {
   if (p.startsWith('/email')) return ['emails'];
   if (p.startsWith('/campaigns')) return ['campanhas'];
   if (p.startsWith('/affiliate') || p.startsWith('/commissions')) return ['afiliados'];
+  if (p.startsWith('/coupons')) return ['cupons'];
   if (p === '/audit') return ['auditoria'];
   return ['*']; // administradores, cargos e qualquer rota nova não listada: só acesso total
 }
@@ -407,6 +409,9 @@ module.exports = function registerAdmin(deps) {
 
   // ---------- Chat de suporte ----------
   require('./support').registerAdmin({ adminRoute, log });
+
+  // ---------- Cupons de desconto ----------
+  require('./coupons').registerAdmin({ adminRoute, log });
 
   // ---------- Programa de afiliados ----------
   const num = (v) => (v === null || v === undefined ? null : Number(v));

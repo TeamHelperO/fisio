@@ -51,4 +51,17 @@ function verifyWebhook(raw, header, toleranceSec = 300) {
   try { return JSON.parse(raw.toString('utf8')); } catch { throw new HttpError(400, 'JSON inválido'); }
 }
 
-module.exports = { enabled, priceId, request, verifyWebhook };
+// Cupom da Fision → cupom equivalente no Stripe (criado na primeira vez; o id muda se o desconto mudar)
+async function ensureCoupon(cp) {
+  const id = `fision_${cp.code}_${cp.percent}_${cp.months}`.slice(0, 200);
+  const key = config.get('STRIPE_SECRET_KEY');
+  if (!key) throw new HttpError(503, 'A cobrança ainda não foi configurada na plataforma.');
+  const res = await fetch(`${API}/v1/coupons/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) });
+  if (res.ok) return id;
+  if (res.status !== 404) { console.error('Stripe GET coupon', res.status); throw new HttpError(502, 'Não foi possível falar com o sistema de pagamentos. Tente novamente em instantes.'); }
+  const duration = cp.months === 0 ? { duration: 'forever' } : cp.months === 1 ? { duration: 'once' } : { duration: 'repeating', duration_in_months: cp.months };
+  await request('POST', '/v1/coupons', { id, percent_off: cp.percent, name: `Cupom ${cp.code}`.slice(0, 40), ...duration }, `coupon-${id}`);
+  return id;
+}
+
+module.exports = { enabled, priceId, request, verifyWebhook, ensureCoupon };

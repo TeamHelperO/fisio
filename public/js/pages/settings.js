@@ -1,12 +1,13 @@
-import { h, langPicker, icon, toast, buildForm, badge, fmtDT, empty, LABELS, modal, confirmDialog, money, downloadFile, csvCell } from '../ui.js';
+import { h, tr, langPicker, icon, toast, buildForm, badge, fmtDT, empty, LABELS, modal, confirmDialog, money, downloadFile, csvCell } from '../ui.js';
 import { LOCALE, LANGS } from '../i18n.js';
-import { get, post, put, qs } from '../api.js';
+import { get, post, put, del, qs } from '../api.js';
 import { state, isAdmin, reloadSettings, isBR } from '../state.js';
 import { recebimentosTab } from './paylink.js';
 import { portalSettingsTab } from './portal.js';
 import { whatsappTab } from './whatsapp.js';
 import { affiliateTab } from './affiliate.js';
 import { phoneField } from '../phone.js';
+import { offerLabel } from './suggestions.js';
 
 
 const refresh = () => dispatchEvent(new Event('fisio:refresh'));
@@ -188,6 +189,8 @@ async function assinatura(body, query) {
     const go = h('button', { class: 'btn primary' }, 'Continuar para o Mercado Pago');
     const m = modal({ title: 'Assinar com Mercado Pago', body: h('div', { class: 'stack' },
       info.mp_price ? h('p', { style: { margin: 0 } }, 'Assinatura mensal de ', h('b', null, money(info.mp_price)), ', cobrada automaticamente no cartão de crédito. Você pode cancelar quando quiser.') : null,
+      info.mp_price && info.coupon ? h('div', { class: 'notice ok' }, icon('check'), h('div', null, tr('Cupom {0}: {1}. ').replace('{0}', info.coupon.code).replace('{1}', offerLabel(info.coupon)),
+        tr('Com desconto: {0}.').replace('{0}', money(Math.max(0.01, Math.round(info.mp_price * (100 - info.coupon.percent)) / 100))))) : null,
       endsSoon ? h('div', { class: 'notice' }, icon('alert'), `Sua assinatura anterior já está paga até ${fmt(info.current_period_end)}. A nova assinatura começa a cobrar hoje.`) : null,
       h('label', { class: 'field' }, h('span', null, 'E-mail da sua conta do Mercado Pago'), email,
         h('small', { class: 'help' }, 'Precisa ser o mesmo e-mail com que você entra no Mercado Pago, senão o pagamento é recusado.'))),
@@ -204,6 +207,36 @@ async function assinatura(body, query) {
     mpCancelBtn.disabled = true;
     try { await post('/billing/mp/cancel'); toast('Assinatura cancelada'); location.reload(); } catch (e) { toast(e.message, 'error'); mpCancelBtn.disabled = false; }
   };
+  // cupom de desconto (vale para a próxima assinatura)
+  const couponBox = h('div', { class: 'stack coupon-box' });
+  const drawCoupon = () => {
+    if (subscribed || !info.billing_enabled) { couponBox.replaceChildren(); return; }
+    const c = info.coupon; const o = info.feedback_offer;
+    const parts = [];
+    if (c) {
+      const rm = h('button', { class: 'btn sm ghost' }, icon('x', 14), 'Remover');
+      rm.onclick = async () => { rm.disabled = true; try { info = await del('/billing/coupon'); drawCoupon(); } catch (e) { toast(e.message, 'error'); rm.disabled = false; } };
+      const price = info.mp_price ? Math.max(0.01, Math.round(info.mp_price * (100 - c.percent)) / 100) : null;
+      parts.push(h('div', { class: 'notice ok' }, icon('check'), h('div', { class: 'grow' }, h('b', null, tr('Cupom {0} aplicado: ').replace('{0}', c.code)), offerLabel(c), '.',
+        price && isBR() ? [h('br'), tr(c.months === 0 ? 'No Mercado Pago, cada mensalidade sai por {0} (em vez de {1}).' : c.months === 1 ? 'No Mercado Pago, a primeira mensalidade sai por {0} (em vez de {1}).' : 'No Mercado Pago, as {2} primeiras mensalidades saem por {0} cada (em vez de {1}).')
+          .replace('{0}', money(price)).replace('{1}', money(info.mp_price)).replace('{2}', c.months)] : null), rm));
+    } else {
+      const code = h('input', { class: 'input', placeholder: 'Código do cupom', maxlength: 30, autocomplete: 'off', style: { maxWidth: '220px', textTransform: 'uppercase' } });
+      const ap = h('button', { class: 'btn' }, 'Aplicar cupom');
+      const apply = async () => {
+        if (!code.value.trim()) { code.focus(); return; }
+        ap.disabled = true;
+        try { info = await post('/billing/coupon', { code: code.value }); toast('Cupom aplicado'); drawCoupon(); } catch (e) { toast(e.message, 'error'); ap.disabled = false; }
+      };
+      ap.onclick = apply; code.onkeydown = (e) => { if (e.key === 'Enter') apply(); };
+      parts.push(h('div', { class: 'field' }, h('span', null, 'Tem um cupom de desconto?'), h('div', { class: 'row' }, code, ap)));
+    }
+    if (o && !o.done) parts.push(h('div', { class: 'notice offer' }, h('span', { class: 'emo', 'aria-hidden': 'true' }, '🎁'),
+      h('div', null, h('b', null, tr('Ganhe {0}. ').replace('{0}', offerLabel(o))), 'Responda uma pesquisa rápida sobre o sistema e o desconto entra sozinho aqui. ',
+        h('a', { href: '#/sugestoes?oferta=1' }, 'Dar minha opinião'))));
+    couponBox.replaceChildren(...parts);
+  };
+  drawCoupon();
   const portalBtn = h('button', { class: 'btn' }, icon('settings', 16), 'Gerenciar assinatura e pagamento');
   portalBtn.onclick = () => goTo('/billing/portal', portalBtn);
 
@@ -215,6 +248,7 @@ async function assinatura(body, query) {
       subscribed && provider === 'mercadopago' && info.subscription_status === 'past_due' ? h('div', { class: 'notice' }, icon('alert'), 'O Mercado Pago não conseguiu cobrar o cartão e vai tentar de novo. Para trocar o cartão, entre na sua conta do Mercado Pago → Assinaturas.') : null,
       a.mode === 'readonly' ? h('div', { class: 'notice' }, icon('alert'), 'Enquanto a assinatura não estiver ativa, os dados ficam disponíveis apenas para consulta e exportação.') : null,
       !info.billing_enabled ? h('div', { class: 'notice info' }, icon('clock'), 'A assinatura on-line ainda não foi liberada nesta instalação.') : null,
+      couponBox,
       h('div', { class: 'row' },
         !subscribed && info.providers?.mercadopago && isBR() ? mpBtn : null,
         !subscribed && info.providers?.stripe ? subBtn : null,

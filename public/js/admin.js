@@ -143,7 +143,7 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Suporte', 'send'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['cupons', 'Cupons', 'receipt'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
 // o que cada pessoa pode abrir: administrador (acesso total) vê tudo; funcionário só o que o cargo libera
 const can = (p) => !!me && (me.full || p === 'conta' || (p === 'clinicas' ? me.permissions.some((k) => k === 'clinicas' || k === 'clinicas_editar') : p !== 'admins' && me.permissions.includes(p)));
 const homePage = () => NAV.map(([p]) => p).find(can) || 'conta';
@@ -175,7 +175,7 @@ function buildShell() {
   window.__supNavRefresh = pollSup;
 }
 
-const PAGES = { dashboard, suporte, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, admins, auditoria, conta };
+const PAGES = { dashboard, suporte, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, cupons, admins, auditoria, conta };
 let seq = 0;
 async function router() {
   if (!me) return;
@@ -363,7 +363,7 @@ async function whatsapp(view) {
   const W = block('Boas-vindas a cada novo cadastro', 'Sai logo depois do cadastro para o WhatsApp informado (mensagem de serviço, para todos).', st.welcome, ['nome', 'clinica', 'dias', 'link']);
   const CK = block('Acompanhamento no 3º dia de teste', 'Pergunta como está sendo usar o sistema e oferece suporte. Sai uma vez, entre 9h e 20h, para quem está no teste grátis (não vai para quem respondeu SAIR).', st.checkin, ['nome', 'clinica', 'dias', 'link']);
   const G = block('Agenda do dia', 'Todo dia de manhã, para quem ativou em Configurações → Minha conta. Só sai se houver atendimentos.', st.agenda, ['nome', 'data', 'agenda', 'total', 'clinica']);
-  const AU = Object.fromEntries(Object.entries(st.auto).map(([k, cfg]) => [k, block(`Lembrete: ${d.auto_labels[k]}`, 'Só para quem aceitou receber novidades. Sai entre 9h e 20h, no máximo 1 lembrete por dia, com "responda SAIR" no final.', cfg, k === 'inactive' ? ['nome', 'clinica', 'dias', 'link'] : ['nome', 'clinica', 'link'])]));
+  const AU = Object.fromEntries(Object.entries(st.auto).map(([k, cfg]) => [k, block(`Lembrete: ${d.auto_labels[k]}`, 'Só para quem aceitou receber novidades. Sai entre 9h e 20h, no máximo 1 lembrete por dia, com "responda SAIR" no final.', cfg, k === 'inactive' ? ['nome', 'clinica', 'dias', 'link'] : k === 'feedback_offer' ? ['nome', 'clinica', 'desconto', 'link'] : ['nome', 'clinica', 'link'])]));
   const saveMsgs = h('button', { class: 'btn primary' }, 'Salvar mensagens');
   saveMsgs.onclick = async () => {
     saveMsgs.disabled = true;
@@ -444,12 +444,12 @@ async function suporte(view) {
     h('div', { class: 'sp-wrap card' }, h('div', { class: 'sp-side' }, h('div', { class: 'sp-side-top' }, tabs, search), listBox), convo));
   // opiniões dadas pelos botões dos e-mails da jornada (como está sendo, nota 0–10, motivo de não assinar)
   get(A('/feedback')).then((fb) => {
-    const KIND = { teste: 'Como está sendo (teste)', nps: 'Nota 0 a 10', perdido: 'Por que não assinou' };
-    const LABEL = { bom: '😀 Gostando', medio: '😐 Mais ou menos', ruim: '😕 Não gostando', preco: 'Preço', funcao: 'Faltou função', tempo: 'Sem tempo de testar', outro_sistema: 'Usa outro sistema', outro: 'Outro motivo' };
+    const KIND = { teste: 'Como está sendo (teste)', nps: 'Nota 0 a 10', perdido: 'Por que não assinou', sugestao: 'Sugestão (menu Sugestões)', oferta: 'Pesquisa do cupom (6º dia)' };
+    const LABEL = { 1: '😞 1 · Muito ruim', 2: '😕 2 · Ruim', 3: '😐 3 · Regular', 4: '🙂 4 · Bom', 5: '😀 5 · Ótimo', '-': '—', bom: '😀 Gostando', medio: '😐 Mais ou menos', ruim: '😕 Não gostando', preco: 'Preço', funcao: 'Faltou função', tempo: 'Sem tempo de testar', outro_sistema: 'Usa outro sistema', outro: 'Outro motivo' };
     view.append(h('div', { style: { height: '16px' } }), card(`Opiniões dos e-mails${fb.nps !== null ? ` · NPS ${fb.nps} (${fb.nps_answers} nota(s))` : ''}`,
       fb.items.length ? table(['Data', 'Clínica', 'Pessoa', 'Pergunta', 'Resposta', 'Comentário'], fb.items.map((f) => h('tr', null,
         h('td', { class: 'nowrap' }, fmtTs(f.created_at)), h('td', null, f.clinic_name || '—'), h('td', null, f.user_name || '—'), h('td', null, KIND[f.kind] || f.kind),
-        h('td', { class: 'nowrap' }, h('b', null, LABEL[f.score] || f.score)), h('td', null, f.comment ? f.comment.slice(0, 160) : '—'))))
+        h('td', { class: 'nowrap' }, h('b', null, LABEL[f.score] || f.score)), h('td', { style: { whiteSpace: 'pre-line' } }, f.comment ? f.comment.slice(0, 600) : '—'))))
         : empty('Nenhuma opinião ainda. Elas chegam pelos e-mails da jornada (Como está sendo?, nota de 0 a 10 e Por que não assinou).')));
   }).catch(() => {});
 
@@ -538,6 +538,76 @@ async function suporte(view) {
 }
 
 // ---------------- Afiliados (Indique e ganhe) ----------------
+// ---------------- Cupons de desconto ----------------
+async function cupons(view) {
+  const d = await get(A('/coupons'));
+  const monthsTxt = (m) => (m === 0 ? 'todas as mensalidades' : m === 1 ? '1ª mensalidade' : `${m} primeiras mensalidades`);
+  const KIND = { livre: ['blue', 'Código'], opiniao: ['purple', 'Opinião (6º dia)'] };
+  const form = (c = {}) => {
+    const f = {
+      code: h('input', { class: 'input', value: c.code || '', maxlength: 30, placeholder: 'Ex.: BEMVINDO20', disabled: !!c.id, style: { textTransform: 'uppercase' } }),
+      percent: h('input', { class: 'input', type: 'number', min: 1, max: 100, value: c.percent ?? 20 }),
+      months: h('select', { class: 'input' }, [[1, 'Só a 1ª mensalidade'], [2, '2 primeiras mensalidades'], [3, '3 primeiras mensalidades'], [6, '6 primeiras mensalidades'], [12, '12 primeiras mensalidades'], [0, 'Todas as mensalidades (para sempre)']]
+        .map(([v, l]) => h('option', { value: v, selected: (c.months ?? 1) === v }, l))),
+      max_uses: h('input', { class: 'input', type: 'number', min: 1, value: c.max_uses ?? '', placeholder: 'Sem limite' }),
+      expires_at: h('input', { class: 'input', type: 'date', value: c.expires_at || '' }),
+      note: h('input', { class: 'input', value: c.note || '', maxlength: 200, placeholder: 'Ex.: parceria com o conselho regional' }),
+      kind: h('select', { class: 'input' }, [['livre', 'Código que a clínica digita'], ['opiniao', 'Cupom da opinião (liberado no 6º dia ao responder a pesquisa)']].map(([v, l]) => h('option', { value: v, selected: (c.kind || 'livre') === v }, l))),
+      active: h('input', { type: 'checkbox', checked: c.active ?? true }),
+    };
+    const body = h('div', { class: 'stack' },
+      h('div', { class: 'form-grid cols-2' },
+        h('label', { class: 'field' }, h('span', null, 'Código'), f.code, c.id ? h('small', { class: 'help' }, 'O código não muda depois de criado.') : null),
+        h('label', { class: 'field' }, h('span', null, 'Desconto (%)'), f.percent),
+        h('label', { class: 'field' }, h('span', null, 'Vale em'), f.months),
+        h('label', { class: 'field' }, h('span', null, 'Limite de usos'), f.max_uses),
+        h('label', { class: 'field' }, h('span', null, 'Válido até'), f.expires_at, h('small', { class: 'help' }, 'Vazio = sem data para acabar.')),
+        h('label', { class: 'field' }, h('span', null, 'Tipo'), f.kind)),
+      h('label', { class: 'field' }, h('span', null, 'Anotação interna'), f.note),
+      h('label', { class: 'terms-check' }, f.active, h('span', null, 'Ativo (desmarque para pausar o cupom)')),
+      h('small', { class: 'help' }, 'Só pode haver um cupom da opinião ativo: ao ativar outro, o anterior é pausado. Quem já ganhou um cupom continua com ele.'));
+    const save = h('button', { class: 'btn primary' }, c.id ? 'Salvar' : 'Criar cupom');
+    const m = modal({ title: c.id ? `Cupom ${c.code}` : 'Novo cupom', body, actions: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Voltar'), save] });
+    save.onclick = async () => {
+      save.disabled = true;
+      const v = { percent: f.percent.value, months: f.months.value, max_uses: f.max_uses.value, expires_at: f.expires_at.value, note: f.note.value, kind: f.kind.value, active: f.active.checked };
+      try {
+        if (c.id) await put(A(`/coupons/${c.id}`), v); else await post(A('/coupons'), { ...v, code: f.code.value });
+        toast(c.id ? 'Cupom atualizado' : 'Cupom criado'); m.close(); refresh();
+      } catch (e) { toast(e.message, 'error'); save.disabled = false; }
+    };
+  };
+  const toggle = async (c) => { try { await put(A(`/coupons/${c.id}`), { active: !c.active }); toast(c.active ? 'Cupom pausado' : 'Cupom ativado'); refresh(); } catch (e) { toast(e.message, 'error'); } };
+  const remove = async (c) => {
+    if (!(await confirmDialog(`Excluir o cupom ${c.code}? Clínicas que já tinham aplicado o cupom deixam de ter o desconto.`, { danger: true, okLabel: 'Excluir' }))) return;
+    try { await del(A(`/coupons/${c.id}`)); toast('Cupom excluído'); refresh(); } catch (e) { toast(e.message, 'error'); }
+  };
+  const offer = d.coupons.find((c) => c.kind === 'opiniao' && c.active);
+  const st = d.stats;
+  view.append(head('Cupons', 'Descontos na assinatura da Fision. A clínica digita o código em Configurações → Assinatura; o cupom da opinião é liberado sozinho para quem responde a pesquisa no teste grátis.',
+    h('button', { class: 'btn primary', onclick: () => form() }, icon('plus', 16), 'Novo cupom')),
+  h('div', { class: 'kpis' },
+    kpi('Cupom da opinião', offer ? `${offer.percent}%` : 'Desligado', 'send', offer ? `${offer.code} · ${monthsTxt(offer.months)}` : 'ative um cupom do tipo opinião', offer ? 'good' : 'warn'),
+    kpi('Pesquisas respondidas', st.answered, 'users', 'clínicas que ganharam o cupom da opinião'),
+    kpi('Assinaram com o cupom', st.converted, 'wallet', st.answered ? `${Math.round((st.converted / st.answered) * 100)}% de quem respondeu` : 'ainda sem respostas', st.converted ? 'good' : ''),
+    kpi('Sugestões recebidas', st.suggestions, 'file', 'veja em Suporte → Opiniões')),
+  card('Como funciona o cupom da opinião', h('div', { class: 'card-body stack' },
+    h('p', { style: { margin: 0 } }, `No ${d.offer_from_day}º dia de conta, quem está no teste grátis e ainda não assinou recebe o convite: um aviso no topo do sistema, um e-mail e uma mensagem no WhatsApp da Fision (para quem aceitou receber). Ao responder a pesquisa em "Sugestões" (nota, o que gosta e o que melhorar), o cupom é aplicado sozinho na assinatura da clínica.`),
+    h('small', { class: 'help' }, 'O e-mail e a mensagem de WhatsApp podem ser editados em E-mails ("Opinião com desconto") e em WhatsApp da Fision. Para desligar a campanha, pause o cupom da opinião.'))),
+  h('div', { style: { height: '16px' } }),
+  card('Cupons', d.coupons.length ? table(['Código', 'Desconto', 'Tipo', 'Usos', 'Aplicados (não pagos)', 'Validade', 'Situação', ''], d.coupons.map((c) => h('tr', null,
+    h('td', null, h('code', null, c.code), c.note ? h('div', null, h('small', { class: 'muted' }, c.note)) : null),
+    h('td', { class: 'nowrap' }, h('b', null, `${c.percent}%`), h('div', null, h('small', null, monthsTxt(c.months)))),
+    h('td', null, pill(...(KIND[c.kind] || ['gray', c.kind]))),
+    h('td', { class: 'right' }, c.max_uses ? `${c.uses} / ${c.max_uses}` : c.uses),
+    h('td', { class: 'right' }, c.pending),
+    h('td', { class: 'nowrap' }, c.expires_at ? fmtDay(`${c.expires_at}T12:00:00`) : 'Sem prazo'),
+    h('td', null, c.active ? pill('green', 'Ativo') : pill('gray', 'Pausado')),
+    h('td', { class: 'actions nowrap' }, h('button', { class: 'btn sm', onclick: () => form(c) }, 'Editar'), ' ',
+      h('button', { class: 'btn sm ghost', onclick: () => toggle(c) }, c.active ? 'Pausar' : 'Ativar'), ' ',
+      c.uses ? null : h('button', { class: 'btn sm ghost', title: 'Excluir', onclick: () => remove(c) }, icon('trash', 14)))))) : empty('Nenhum cupom criado.')));
+}
+
 async function afiliados(view) {
   const d = await get(A('/affiliates'));
   const pct = (n) => `${String(Number(n || 0).toFixed(2)).replace(/\.?0+$/, '').replace('.', ',')}%`;
@@ -1171,7 +1241,7 @@ async function admins(view) {
 async function auditoria(view) {
   const list = await get(A('/audit'));
   const ACT = { login: 'Entrou', login_falhou: 'Login recusado', criou_admin_inicial: 'Criou o administrador inicial', criou_admin: 'Criou administrador', criou_funcionario: 'Cadastrou funcionário', criou_cargo: 'Criou cargo', alterou_cargo: 'Alterou cargo', excluiu_cargo: 'Excluiu cargo', alterou_admin: 'Alterou administrador',
-    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
+    alterou_clinica: 'Alterou clínica', excluiu_clinica: 'Excluiu clínica', alterou_taxa_afiliados: 'Alterou a taxa de afiliados', alterou_afiliado: 'Alterou afiliado', alterou_comissao: 'Alterou comissão de afiliado', criou_cupom: 'Criou cupom', alterou_cupom: 'Alterou cupom', excluiu_cupom: 'Excluiu cupom', respondeu_suporte: 'Respondeu no suporte', conectou_whatsapp_fision: 'Conectou o WhatsApp da Fision', desconectou_whatsapp_fision: 'Desconectou o WhatsApp da Fision', alterou_mensagens_whatsapp_fision: 'Alterou mensagens do WhatsApp da Fision', testou_whatsapp_fision: 'Testou o WhatsApp da Fision', criou_campanha_whatsapp: 'Criou campanha de WhatsApp', enviou_campanha_whatsapp: 'Enviou campanha de WhatsApp', pausou_campanha_whatsapp: 'Pausou campanha de WhatsApp', excluiu_campanha_whatsapp: 'Excluiu campanha de WhatsApp', alterou_suporte: 'Alterou situação do suporte', login_2fa_falhou: 'Código de duas etapas errado', ativou_2fa: 'Ativou duas etapas', desativou_2fa: 'Desativou duas etapas',
     gerou_codigos_recuperacao: 'Gerou códigos de recuperação', criou_campanha: 'Criou campanha', enviou_campanha: 'Enviou campanha', testou_campanha: 'Testou campanha', excluiu_campanha: 'Excluiu campanha', reenviou_falhas_campanha: 'Reenviou falhas da campanha', zerou_2fa_de_admin: 'Zerou duas etapas de outro admin', pediu_nova_senha_admin: 'Pediu nova senha', redefiniu_senha_admin: 'Redefiniu a senha', alterou_config: 'Alterou configuração', removeu_config: 'Removeu configuração', exportou_marketing: 'Exportou contatos de marketing' };
   view.append(head('Registro de ações', 'Últimas 500 ações na área administrativa'),
     card('Ações', list.length ? table(['Data/hora', 'Administrador', 'Ação', 'Alvo', 'Detalhes', 'IP'], list.map((l) => h('tr', null,

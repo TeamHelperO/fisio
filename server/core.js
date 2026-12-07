@@ -516,6 +516,32 @@ ALTER TABLE saas.admins ADD COLUMN IF NOT EXISTS role_id integer REFERENCES saas
 -- Idioma e moeda da clínica (pt/BRL = Brasil; en = clínicas de outros países, com recursos do Brasil escondidos)
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS lang text NOT NULL DEFAULT 'pt';
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS currency text NOT NULL DEFAULT 'BRL';
+-- Cupons de desconto na assinatura. kind='opiniao': liberado só para quem responde a pesquisa do teste grátis
+-- months: quantas mensalidades têm desconto (0 = todas)
+CREATE TABLE IF NOT EXISTS saas.coupons (
+  id serial PRIMARY KEY,
+  code text NOT NULL UNIQUE,
+  percent integer NOT NULL CHECK (percent BETWEEN 1 AND 100),
+  months integer NOT NULL DEFAULT 1 CHECK (months >= 0),
+  max_uses integer, expires_at date,
+  active boolean NOT NULL DEFAULT true,
+  kind text NOT NULL DEFAULT 'livre',
+  note text,
+  created_by text, created_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO saas.coupons(code, percent, months, kind, note) VALUES ('OPINIAO50', 50, 1, 'opiniao', 'Liberado para quem responde a pesquisa no teste grátis')
+  ON CONFLICT (code) DO NOTHING;
+CREATE TABLE IF NOT EXISTS saas.coupon_redemptions (
+  coupon_id integer NOT NULL REFERENCES saas.coupons(id) ON DELETE CASCADE,
+  clinic_id integer NOT NULL REFERENCES saas.clinics(id) ON DELETE CASCADE,
+  provider text, payment_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (coupon_id, clinic_id)
+);
+-- cupom escolhido pela clínica (vale na próxima assinatura); mensalidades com desconto que faltam no Mercado Pago
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS coupon_id integer REFERENCES saas.coupons(id) ON DELETE SET NULL;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS mp_coupon_left integer;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS feedback_offer_at timestamptz;
 `;
 
 // Tabelas de cada clínica. Datas ficam como texto (YYYY-MM-DD / YYYY-MM-DDTHH:MM) como na versão original.

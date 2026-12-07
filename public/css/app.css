@@ -628,3 +628,19 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .mm-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .mm-dot.mm-t { background: #e5484d; }
 .mm-dot.mm-s { background: #f59e0b; }
+
+/* Sugestões, pesquisa da opinião e cupons */
+.suggest { max-width: 760px; }
+.suggest-rating { display: flex; gap: 8px; flex-wrap: wrap; }
+.suggest-rate { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-2); cursor: pointer; font: inherit; }
+.suggest-rate .emo { font-size: 26px; line-height: 1; }
+.suggest-rate small { font-size: 12px; }
+.suggest-rate:hover { border-color: var(--border-strong); }
+.suggest-rate.on { border-color: var(--primary); background: var(--primary-50); color: var(--primary-text); box-shadow: 0 0 0 2px var(--primary-100); }
+.notice.offer { background: #f3efff; color: #3f2a86; border-color: rgba(124,92,214,.3); }
+.notice.offer .emo { font-size: 20px; line-height: 1.2; }
+.notice.offer a { color: #5b3fc4; font-weight: 600; }
+.billing-banner.offer-banner { background: #f3efff; color: #3f2a86; }
+.coupon-box:empty { display: none; }
+.coupon-box .notice .grow { flex: 1; }
+.billing-banner.offer-banner .emo { flex: 0 0 auto; min-width: 0; font-size: 16px; }

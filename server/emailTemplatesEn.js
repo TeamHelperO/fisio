@@ -55,6 +55,8 @@ module.exports = {
   jornada_opiniao: { subject: '{{nome}}, how is Fision working for you so far?', button: 'Reply',
     body: 'Hi {{nome}},\n\nWe\'d like an honest answer: how is using Fision at {{clinica}} going?\n\nJust click one of the options below. If something isn\'t right, we want to know so we can help.',
     choices: [["😀 I'm enjoying it", 'bom'], ['😐 So-so', 'medio'], ["😕 I'm not enjoying it", 'ruim']] },
+  jornada_cupom_opiniao: { subject: '{{nome}}, get {{desconto}} for your feedback', button: 'Give feedback and get the discount',
+    body: 'Hi {{nome}},\n\n{{clinica}} is on day 6 of the Fision trial, and your opinion matters a lot to us.\n\nTake 2 minutes to tell us what you think of the system and what we could improve. As a thank-you, you get {{desconto}} when you subscribe.\n\nThe discount is applied to your subscription as soon as you answer.' },
   jornada_inativo: { subject: 'We miss you on Fision', button: 'Open Fision',
     body: 'Hi {{nome}},\n\nIt\'s been {{dias}} days since anyone at {{clinica}} signed in to Fision. Is everything OK?\n\nIf something is getting in the way, tell us. Click "Support" in the corner of the Fision screen and talk to us.' },
   jornada_nps: { subject: 'From 0 to 10, how likely are you to recommend Fision?', button: 'Reply',

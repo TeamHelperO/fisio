@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { sql, q, currentSql, withClinic, getClinic } = require('./core');
 const { HttpError } = require('./http');
 const evo = require('./evolution');
+const coupons = require('./coupons');
 
 const DAY = 86400e3;
 const MAX_TEXT = 1500;
@@ -20,12 +21,13 @@ const DEFAULTS = {
   checkin: { on: true, text: 'Oi, {nome}! Tudo bem? 😊 Já faz {dias} dias que a {clinica} está testando a Fision. Como está sendo usar o sistema?\n\nFicou alguma dúvida ou travou em alguma parte? É só responder esta mensagem que a gente te ajuda. Se quiser, fazemos a configuração junto com você.' },
   agenda: { on: true, text: 'Bom dia, {nome}! ☀️ Sua agenda de hoje, {data}:\n\n{agenda}\n\nBom trabalho!' },
   auto: {
+    feedback_offer: { on: true, text: 'Oi, {nome}! 🎁 A {clinica} está no 6º dia de teste da Fision e queremos muito saber a sua opinião.\n\nConte em 2 minutos o que está achando e o que podemos melhorar, e ganhe {desconto} ao assinar: {link}' },
     trial_last: { on: true, text: 'Oi, {nome}! Hoje é o último dia do teste grátis da {clinica} na Fision. Para continuar usando sem interrupção, assine aqui: {link}' },
     trial_ended: { on: true, text: 'Oi, {nome}! O teste da {clinica} terminou, mas os seus dados continuam guardados na Fision. Quando quiser voltar, é só assinar: {link}\n\nFicou alguma dúvida? É só responder esta mensagem.' },
     inactive: { on: true, text: 'Oi, {nome}! Sentimos sua falta na Fision 💚 Faz {dias} dias que ninguém da {clinica} entra no sistema. Precisa de ajuda com alguma coisa? É só responder.' },
   },
 };
-const AUTO_LABEL = { trial_last: 'Último dia do teste grátis', trial_ended: 'Teste terminou (3 dias depois)', inactive: 'Assinante sem entrar há 7 dias' };
+const AUTO_LABEL = { feedback_offer: 'Opinião com desconto (6º dia do teste)', trial_last: 'Último dia do teste grátis', trial_ended: 'Teste terminou (3 dias depois)', inactive: 'Assinante sem entrar há 7 dias' };
 const AUDIENCES = { todos: 'Todos que aceitaram', em_teste: 'Clínicas em teste grátis', assinantes: 'Clínicas assinantes', sem_assinatura: 'Teste terminou ou assinatura inativa' };
 const STOP_WORDS = ['sair', 'parar', 'pare', 'stop', 'descadastrar', 'cancelar inscricao', 'nao quero receber'];
 
@@ -186,7 +188,11 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
       const vars = { nome: String(c.name || '').split(' ')[0], clinica: clinic.name, link: `${APP_URL}/app#/configuracoes/assinatura` };
       let step = null;
-      if (!paying && !clinic.subscription_status && trialEnd > now && trialEnd - now <= DAY) step = ['trial_last', `auto:trial_last:${c.phone_key}:${ymd(trialEnd)}`];
+      const offer = cfg.auto.feedback_offer.on && !paying && !clinic.subscription_status && trialEnd > now && !clinic.feedback_offer_at && coupons.offerEligible(clinic, now) ? await coupons.offerCoupon() : null;
+      if (offer && !(await sql.unsafe("SELECT 1 FROM saas.wa_platform_log WHERE kind='auto:feedback_offer' AND clinic_id=$1 AND status='enviado' LIMIT 1", [clinic.id]))[0]) {
+        vars.desconto = `${offer.percent}% de desconto ${coupons.monthsLabel(offer.months)}`; vars.link = `${APP_URL}/app#/sugestoes?oferta=1`;
+        step = ['feedback_offer', `auto:feedback_offer:${c.phone_key}:${clinic.id}`];
+      } else if (!paying && !clinic.subscription_status && trialEnd > now && trialEnd - now <= DAY) step = ['trial_last', `auto:trial_last:${c.phone_key}:${ymd(trialEnd)}`];
       else if (!paying && acc.reason === 'trial_ended' && now - trialEnd >= 3 * DAY && now - trialEnd < 10 * DAY) step = ['trial_ended', `auto:trial_ended:${c.phone_key}:${clinic.id}`];
       else if (paying && clinic.last_seen_at && now - new Date(clinic.last_seen_at).getTime() >= 7 * DAY) {
         const ls = new Date(clinic.last_seen_at).getTime();
