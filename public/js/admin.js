@@ -392,6 +392,26 @@ async function whatsapp(view) {
       catch (e) { toast(e.message, 'error'); }
       fix.disabled = false;
     };
+    // configuração à mão na própria Evolution (quando o servidor na frente dela recusa o "Reconfigurar")
+    const manual = h('button', { class: 'btn' }, icon('copy', 15), 'Configurar direto na Evolution');
+    manual.onclick = async () => {
+      if (!await confirmDialog('Vamos gerar um endereço novo para você colar na Evolution. O endereço anterior deixa de funcionar, então configure o novo logo em seguida.', { title: 'Gerar o endereço do aviso?', okLabel: 'Gerar endereço' })) return;
+      let r;
+      try { r = await post(A('/whatsapp/webhook/manual')); } catch (e) { toast(e.message, 'error'); return; }
+      const copy = (txt, what) => h('button', { class: 'btn sm', onclick: async () => { try { await navigator.clipboard.writeText(txt); toast(`${what} copiado`); } catch { toast('Não foi possível copiar', 'error'); } } }, 'Copiar');
+      const line = (label, val, what) => h('div', null, h('div', null, h('b', null, label)), h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('code', { style: { wordBreak: 'break-all', flex: 1 } }, val), copy(val, what)));
+      const curl = `curl -X POST "http://localhost:8080/webhook/set/${r.instance}" \\\n  -H "apikey: SUA_CHAVE_DA_EVOLUTION" -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ webhook: { enabled: true, url: r.url, byEvents: false, base64: false, events: r.events } })}'`;
+      const m = modal({ title: 'Configurar o aviso direto na Evolution', body: h('div', { class: 'stack' },
+        h('div', { class: 'notice' }, icon('alert'), h('div', null, 'Este endereço tem um código secreto: não compartilhe. Ele só aparece agora; se perder, gere outro.')),
+        line('Instância', r.instance, 'Nome da instância'),
+        line('URL do webhook', r.url, 'Endereço'),
+        line('Eventos', r.events.join(', '), 'Lista de eventos'),
+        h('p', { style: { margin: 0 } }, h('b', null, 'Pelo painel da Evolution (Manager): '), 'abra a instância → Eventos → Webhook. Ligue "Enabled", cole a URL, deixe "Webhook by events" e "Base64" desligados, marque MESSAGES_UPSERT e CONNECTION_UPDATE e salve.'),
+        h('p', { style: { margin: 0 } }, h('b', null, 'Ou pelo terminal da VPS, direto na Evolution '), '(troque a porta, se não for 8080, e a chave):'),
+        h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '8px' } }, h('pre', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-all', flex: 1, margin: 0, fontSize: '12px' } }, curl), copy(curl, 'Comando')),
+        h('p', { style: { margin: 0 } }, 'Depois, mande uma mensagem para o número da Fision: ela deve aparecer em Suporte → Conversas, e o "Último aviso recebido" desta tela é atualizado.')),
+        actions: [h('button', { class: 'btn primary', onclick: () => { m.close(); loadRecv(); } }, 'Pronto')] });
+    };
     const loadRecv = async () => {
       let w;
       try { w = await get(A('/whatsapp/webhook')); } catch (e) { recvBody.replaceChildren(h('div', { class: 'notice' }, icon('alert'), e.message)); return; }
@@ -410,10 +430,10 @@ async function whatsapp(view) {
       recvBody.replaceChildren(
         h('p', { style: { margin: 0 } }, 'As mensagens que chegam no número da Fision aparecem em ', h('a', { href: '#/suporte' }, 'Suporte → Conversas'), ' (só para administradores com acesso total).'),
         h('p', { style: { margin: 0 } }, h('b', null, 'Último aviso recebido do WhatsApp: '), w.last_hook_at ? `${fmtTs(w.last_hook_at)}${w.last_hook_event ? ` (${w.last_hook_event})` : ''}` : 'nenhum desde esta atualização'),
-        problems.length ? h('div', { class: 'notice' }, icon('alert'), h('div', null, h('b', null, 'Encontramos um problema: '), problems.map((p) => h('div', null, p)), h('div', null, 'Clique em "Reconfigurar recebimento de mensagens". Não precisa ler o QR Code de novo.')))
+        problems.length ? h('div', { class: 'notice' }, icon('alert'), h('div', null, h('b', null, 'Encontramos um problema: '), problems.map((p) => h('div', null, p)), h('div', null, 'Clique em "Reconfigurar recebimento de mensagens" (não precisa ler o QR Code de novo). Se der erro, use "Configurar direto na Evolution".')))
           : c?.unsupported ? h('div', { class: 'notice' }, icon('alert'), h('div', null, 'O servidor do WhatsApp não permite consultar o aviso daqui. Se as mensagens que chegam não aparecerem em Conversas, clique em "Reconfigurar recebimento de mensagens" e mande um teste para o número da Fision.'))
           : c && !c.error ? h('div', { class: 'notice ok' }, icon('check'), h('div', null, 'O aviso está configurado para este sistema. Se as mensagens não aparecerem, reconfigure mesmo assim e mande um teste.')) : null,
-        h('div', null, fix));
+        h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } }, fix, manual));
     };
     view.append(h('div', { style: { height: '16px' } }), card('Recebimento de mensagens', recvBody));
     loadRecv();

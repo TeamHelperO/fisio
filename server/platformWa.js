@@ -517,6 +517,16 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
       await log(ctx, 'reconfigurou_aviso_whatsapp_fision', a.instance);
       return { ok: true };
     });
+    // Configuração à mão, direto na Evolution (quando o servidor na frente dela recusa o webhook/set):
+    // gera um código novo e mostra o endereço completo uma vez. O código anterior deixa de valer.
+    adminRoute('POST', '/api/admin/whatsapp/webhook/manual', async (ctx) => {
+      const a = await account();
+      if (!a?.instance) throw new HttpError(400, 'Conecte o WhatsApp da Fision primeiro.');
+      const secret = crypto.randomBytes(24).toString('base64url');
+      await sql.unsafe('UPDATE saas.platform_whatsapp SET hook_hash=$1, updated_at=now() WHERE id=1', [sha(secret)]);
+      await log(ctx, 'gerou_endereco_aviso_whatsapp_fision', a.instance);
+      return { instance: a.instance, url: hookBase() + secret, events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'] };
+    });
     // ---- Conversas do WhatsApp (CRM). Rotas fora da lista de permissões: só administrador com acesso total ----
     const CHAT_ST = ['aberto', 'respondido', 'resolvido'];
     const chatView = (c) => ({ id: c.id, name: c.name || null, phone: c.phone || null, jid: c.jid, clinic_id: c.clinic_id, clinic_name: c.clinic_name || null,
