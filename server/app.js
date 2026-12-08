@@ -489,7 +489,9 @@ route('PUT', '/api/me/marketing', async (ctx) => {
 route('GET', '/api/public/plan', async () => {
   const usd = String(config.get('PRICE_USD') || '').replace(',', '.');
   const list = await plans.activeList();
-  return { trial_days: trialDays(), price: list.length ? Math.min(...list.map((p) => p.price)) : (mp.price() || null),
+  // WhatsApp da Fision conectado no /admin: botão "Tirar dúvidas no WhatsApp" da landing
+  const wa = (await currentSql().unsafe("SELECT phone FROM saas.platform_whatsapp WHERE id=1 AND state='open'").catch(() => []))[0]?.phone || null;
+  return { trial_days: trialDays(), whatsapp: wa ? String(wa).replace(/\D/g, '') || null : null, price: list.length ? Math.min(...list.map((p) => p.price)) : (mp.price() || null),
     plans: list.map((p) => ({ id: p.id, name: p.name, description: p.description, price: p.price, max_pros: p.max_pros, features: p.features, highlight: p.highlight })), features_all: plans.FEATURES, price_usd: usd && Number(usd) > 0 ? Number(usd) : null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null, ga_measurement_id: config.get('GA_MEASUREMENT_ID') || null, gtm_container_id: config.get('GTM_CONTAINER_ID') || null };
 }, { public: true });
 // Link de descadastro incluído nos e-mails de marketing (sem login; o token é uma assinatura do e-mail)

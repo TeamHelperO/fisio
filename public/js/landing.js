@@ -155,7 +155,15 @@
       });
       var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
       var feats = p.features_all || {};
-      $$('.price-card').forEach(function (old) {
+      // diferença entre os planos (pergunta frequente): só o número de profissionais, ou também recursos
+      var sameFeats = p.plans.every(function (x) { return x.features.slice().sort().join() === p.plans[0].features.slice().sort().join(); });
+      var pros = function (x) { return x.max_pros ? (x.max_pros === 1 ? '1 profissional' : 'até ' + x.max_pros + ' profissionais') : 'profissionais sem limite'; };
+      $$('.js-faq-diff').forEach(function (el) {
+        el.textContent = p.plans.length < 2 ? 'Há um plano só, com ' + pros(p.plans[0]) + '.'
+          : sameFeats ? 'O número de profissionais: ' + p.plans.map(function (x) { return x.name + ' com ' + pros(x); }).join(', ') + '. Os recursos são os mesmos em todos.'
+            : 'O número de profissionais e alguns recursos. Os cartões dos planos, acima, mostram o que cada um inclui.';
+      });
+      $$('.js-plans, .price-card').forEach(function (old) {
         var link = old.querySelector('a.btn'); var href = link ? link.getAttribute('href') : '/app?lang=pt#/criar-conta';
         var days = (old.querySelector('.js-trial-days') || {}).textContent || String(p.trial_days || 7);
         var grid = el('div', 'plans-grid');
@@ -168,19 +176,39 @@
           var ul = el('ul', 'checks');
           ul.appendChild(el('li', null, pl.max_pros ? (pl.max_pros === 1 ? '1 profissional' : 'Até ' + pl.max_pros + ' profissionais') : 'Profissionais sem limite'));
           ul.appendChild(el('li', null, 'Agenda, prontuário, financeiro e recibos'));
-          Object.keys(feats).forEach(function (k) { ul.appendChild(el('li', pl.features.indexOf(k) >= 0 ? null : 'off', feats[k])); });
+          // recursos: todos iguais → uma linha; diferentes → lista com o que fica de fora riscado
+          if (sameFeats && pl.features.length === Object.keys(feats).length) ul.appendChild(el('li', null, 'Todos os recursos: WhatsApp, agendamento online, portal do paciente, Pix, exercícios e assinatura digital'));
+          else Object.keys(feats).forEach(function (k) { ul.appendChild(el('li', pl.features.indexOf(k) >= 0 ? null : 'off', feats[k])); });
           c.appendChild(ul);
-          var a = el('a', 'btn ' + (pl.highlight ? 'btn-primary' : 'btn-ghost') + ' btn-block', 'Testar grátis por ' + days + ' dias');
+          var a = el('a', 'btn ' + (pl.highlight ? 'btn-primary' : 'btn-soft') + ' btn-block', 'Testar grátis por ' + days + ' dias');
           a.href = href; a.setAttribute('data-cta', 'plano-' + pl.id);
           c.appendChild(a);
           grid.appendChild(c);
         });
-        var note = el('p', 'micro plans-note', 'Todos os planos começam com ' + days + ' dias grátis com tudo liberado, sem cartão. Você escolhe o plano só se decidir continuar.');
+        var note = el('p', 'micro plans-note', 'Profissionais são administradores e fisioterapeutas; a recepção não conta no limite. Todos os planos começam com ' + days + ' dias grátis com tudo liberado, sem cartão.');
         var box = el('div', 'plans-wrap'); box.appendChild(grid); box.appendChild(note);
         old.parentNode.insertBefore(box, old);
-        old.hidden = true;
+        old.parentNode.removeChild(old);
       });
     }
+
+    // calculadora: quanto as faltas custam por mês (só com os números que o visitante digita)
+    var calc = $('.js-calc'); var cheapest = null;
+    var brlFmt = function (v) { return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
+    var drawCalc = function () {
+      if (!calc) return;
+      var price = Math.max(0, Number(String($('.js-calc-price').value).replace(',', '.')) || 0);
+      var miss = Math.max(0, Math.floor(Number($('.js-calc-miss').value) || 0));
+      var loss = price * miss;
+      $('.js-calc-loss').textContent = brlFmt(loss);
+      var cmp = $('.js-calc-compare');
+      if (cheapest && price > 0) {
+        var n = Math.ceil(cheapest / price);
+        cmp.textContent = 'O plano mais barato da Fision custa ' + brlFmt(cheapest) + ' por mês: ' + (cheapest < price ? 'menos do que 1 sessão' : 'o valor de ' + n + (n === 1 ? ' sessão' : ' sessões')) + '.';
+        cmp.hidden = false;
+      } else cmp.hidden = true;
+    };
+    if (calc) { $$('.js-calc input').forEach(function (i) { i.addEventListener('input', drawCalc); }); drawCalc(); }
 
     // preço e dias de teste configurados no painel administrativo
     var setText = function (sel, txt) { $$(sel).forEach(function (el) { el.textContent = txt; }); };
@@ -213,6 +241,13 @@
       }
       // planos criados no /admin: um cartão por plano (só na página em português)
       if (!EN && p.plans && p.plans.length) renderPlans(p);
+      if (!EN && p.price) { cheapest = Number(p.price); drawCalc(); }
+      // WhatsApp da Fision (o número conectado no /admin): botão para tirar dúvidas antes de testar
+      if (!EN && p.whatsapp && /^\d{10,15}$/.test(p.whatsapp)) {
+        var waUrl = 'https://wa.me/' + p.whatsapp + '?text=' + encodeURIComponent('Olá! Quero saber mais sobre a Fision.');
+        $$('.js-wa').forEach(function (a) { a.href = waUrl; a.hidden = false; a.addEventListener('click', function () { pixel('LpCtaClick', { content_name: lp, cta_position: 'whatsapp' }); pixel('Lead', { content_name: lp, cta_local: 'whatsapp', currency: 'BRL', value: 'plano' }); }); });
+        $$('.js-wa-text').forEach(function (s) { s.hidden = false; });
+      }
       if (p.support_email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.support_email)) {
         $$('.js-support').forEach(function (s) { s.href = 'mailto:' + p.support_email; s.hidden = false; });
       }

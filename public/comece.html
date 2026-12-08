@@ -44,7 +44,7 @@
       <div class="hero-actions">
         <a href="/app?lang=pt#/criar-conta" class="btn btn-primary btn-lg" data-cta="primeira_dobra">Testar grátis por <span class="js-trial-days">7</span> dias</a>
       </div>
-      <p class="micro offer-line">Sem cartão. Depois, <span class="js-price-inline">R$ 29,90</span>/mês se você decidir continuar.</p>
+      <p class="micro offer-line">Sem cartão. Depois, <span class="js-price-inline">a partir de R$ 79,90</span>/mês se você decidir continuar.</p>
       <p class="micro"><a href="/app?lang=pt" class="link-light">Já tenho conta</a></p>
     </div>
 
@@ -77,17 +77,19 @@
   </div>
 </section>
 
-<!-- ============ Como funciona ============ -->
-<section class="section" id="como-funciona">
+<!-- ============ Como funciona (os primeiros passos do sistema) ============ -->
+<section class="section" id="como-funciona" data-section="como_funciona">
   <div class="wrap">
     <div class="section-head">
       <span class="kicker">Como funciona</span>
-      <h2>Três passos e os lembretes saem sozinhos</h2>
+      <h2>Em 10 minutos a clínica está pronta</h2>
+      <p>O próprio sistema mostra os primeiros passos e marca cada um que você conclui.</p>
     </div>
-    <ol class="steps">
-      <li><span>1</span><h3>Crie sua conta</h3><p>Preencha seus dados para ativar os <span class="js-trial-days">7</span> dias grátis. Sem cartão.</p></li>
-      <li><span>2</span><h3>Conecte o WhatsApp da clínica</h3><p>Escaneie o QR Code e escolha os horários dos lembretes. As mensagens saem do seu número.</p></li>
-      <li><span>3</span><h3>Agende e acompanhe as respostas</h3><p>Cada SIM vira "Confirmado" na agenda. Cada NÃO libera o horário.</p></li>
+    <ol class="steps steps-4">
+      <li><span>1</span><h3>Crie sua conta</h3><p>Seus dados e os da clínica. Os <span class="js-trial-days">7</span> dias grátis começam na hora, sem cartão.</p></li>
+      <li><span>2</span><h3>Cadastre e agende</h3><p>Só o nome e o celular do paciente já bastam para marcar o primeiro atendimento.</p></li>
+      <li><span>3</span><h3>Conecte o WhatsApp</h3><p>Leia o QR Code com o celular da clínica, como no WhatsApp Web. As mensagens saem do seu número.</p></li>
+      <li><span>4</span><h3>Veja o lembrete chegar</h3><p>Mande um lembrete de teste para o seu próprio celular e veja exatamente o que o paciente recebe.</p></li>
     </ol>
   </div>
 </section>
@@ -103,32 +105,75 @@
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></div><h3>Agenda e WhatsApp</h3>
         <ul class="checks"><li>Confirmação ao agendar e lembretes nos horários que você escolher</li><li>SIM confirma, NÃO libera o horário</li><li>Agenda por profissional e agendamento online pelo link</li></ul></article>
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1zm0 2v2h6V4zM7 11h10M7 15h10M7 19h6"/></svg></div><h3>Prontuário eletrônico</h3>
-        <ul class="checks"><li>Anamnese, avaliação, plano e evolução, com fichas por especialidade</li><li>Registros criptografados e histórico de alterações</li><li>Documentos prontos para imprimir ou salvar em PDF</li></ul></article>
+        <ul class="checks"><li>Anamnese, avaliação, plano e evolução, com fichas por especialidade</li><li>Exercícios para casa e portal do paciente no celular</li><li>Documentos prontos para imprimir, salvar em PDF ou assinar on-line</li></ul></article>
       <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h16v-5M18 12a2 2 0 0 0 0 4h4v-4z"/></svg></div><h3>Pix e financeiro</h3>
-        <ul class="checks"><li>Link de pagamento Pix na hora de agendar</li><li>Pacotes de sessões e pendências em um só lugar</li><li>Recibo pronto a cada pagamento</li></ul></article>
+        <ul class="checks"><li>Link de pagamento Pix na hora de agendar</li><li>Pacotes de sessões e pendências em um só lugar</li><li>Recibo pronto a cada pagamento e relatório para o Carnê-Leão</li></ul></article>
     </div>
   </div>
 </section>
 
-<!-- ============ Oferta ============ -->
+<!-- ============ Quanto custa uma falta (calculadora com os números do visitante) ============ -->
+<section class="section" id="faltas" data-section="calculadora">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Faça a conta</span>
+      <h2>Quanto as faltas custam para você?</h2>
+      <p>Coloque os números da sua agenda. Cada horário vago é uma sessão que não volta.</p>
+    </div>
+    <div class="calc js-calc">
+      <div class="calc-in">
+        <label>Valor médio da sessão (R$)<input type="number" inputmode="decimal" min="1" max="2000" step="1" value="100" class="js-calc-price"></label>
+        <label>Faltas sem aviso por mês<input type="number" inputmode="numeric" min="0" max="500" step="1" value="4" class="js-calc-miss"></label>
+      </div>
+      <div class="calc-out" aria-live="polite">
+        <small>Você deixa de receber</small>
+        <b class="js-calc-loss">R$ 400,00</b>
+        <small>por mês</small>
+        <p class="js-calc-compare" hidden></p>
+      </div>
+    </div>
+    <p class="calc-note">Valores digitados por você. A Fision não promete um número de faltas evitadas: o lembrete avisa o paciente, pede a confirmação e libera o horário quando ele desmarca.</p>
+  </div>
+</section>
+
+<!-- ============ Segurança e LGPD ============ -->
+<section class="section alt-bg" id="seguranca" data-section="seguranca">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker">Segurança e LGPD</span>
+      <h2>Dados de saúde tratados como dados de saúde</h2>
+      <p>Prontuário é dado pessoal sensível pela LGPD. A Fision foi feita para isso desde o começo.</p>
+    </div>
+    <div class="features lp2-benefits">
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Criptografia e isolamento</h3>
+        <ul class="checks"><li>Registros clínicos criptografados, com chave própria de cada clínica</li><li>Os dados de cada clínica ficam separados dos das outras</li></ul></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/></svg></div><h3>Acesso por perfil</h3>
+        <ul class="checks"><li>Recepção não abre o prontuário</li><li>Cada alteração fica registrada: quem fez, o quê e quando</li></ul></article>
+      <article class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4M7 3h10l4 4v14H3V3z"/></svg></div><h3>Consentimento e guarda</h3>
+        <ul class="checks"><li>Termo de consentimento do paciente, com assinatura on-line</li><li>Exportação completa dos seus dados quando quiser, mesmo sem assinatura</li></ul></article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Planos ============ -->
 <section class="section" id="oferta" data-section="oferta">
   <div class="wrap">
-    <div class="price-card">
-      <div class="price-top">
-        <h3>Plano Fision — tudo incluído</h3>
-        <div class="price"><span class="js-price">R$ 29,90</span><small class="js-price-per">/mês</small></div>
-        <p class="js-trial-text"><span class="js-trial-days">7</span> dias grátis com tudo liberado. O teste começa sem cartão de crédito.</p>
-        <a href="/app?lang=pt#/criar-conta" class="btn btn-primary btn-lg btn-block" data-cta="oferta">Testar grátis por <span class="js-trial-days">7</span> dias</a>
-        <p class="micro dark offer-line">Sem cartão. Depois, <span class="js-price-inline">R$ 29,90</span>/mês se você decidir continuar.</p>
+    <div class="section-head">
+      <span class="kicker">Planos</span>
+      <h2>Escolha o plano só depois do teste</h2>
+      <p>Nos <span class="js-trial-days">7</span> dias grátis você usa tudo, sem cartão. Sem fidelidade: cancele quando quiser.</p>
+    </div>
+    <!-- cartões montados a partir dos planos do /admin (landing.js); este conteúdo é o que aparece antes de carregar -->
+    <div class="plans-wrap js-plans">
+      <div class="plans-grid">
+        <div class="plan"><h3>Solo</h3><div class="price"><span>R$ 79,90</span><small>/mês</small></div>
+          <ul class="checks"><li>1 profissional</li><li>Agenda, prontuário, financeiro e recibos</li><li>Lembretes e confirmação pelo WhatsApp</li></ul>
+          <a href="/app?lang=pt#/criar-conta" class="btn btn-soft btn-block" data-cta="oferta">Testar grátis por <span class="js-trial-days">7</span> dias</a></div>
+        <div class="plan hl"><h3>Clínica</h3><div class="price"><span>R$ 149,00</span><small>/mês</small></div>
+          <ul class="checks"><li>Até 5 profissionais</li><li>Agenda, prontuário, financeiro e recibos</li><li>Lembretes e confirmação pelo WhatsApp</li></ul>
+          <a href="/app?lang=pt#/criar-conta" class="btn btn-primary btn-block" data-cta="oferta">Testar grátis por <span class="js-trial-days">7</span> dias</a></div>
       </div>
-      <ul class="checks two">
-        <li>Lembretes e confirmação no WhatsApp</li>
-        <li>Agenda e agendamento online</li>
-        <li>Prontuário eletrônico seguro</li>
-        <li>Pix e link de pagamento</li>
-        <li>Financeiro e recibos</li>
-        <li>Sem fidelidade: cancele quando quiser</li>
-      </ul>
+      <p class="micro plans-note">Profissionais são administradores e fisioterapeutas. A recepção não conta no limite.</p>
     </div>
   </div>
 </section>
@@ -141,10 +186,14 @@
       <h2>Perguntas frequentes</h2>
     </div>
     <div class="faq">
-      <details><summary>Preciso de cartão de crédito para testar?</summary><p>Não. Você cria a conta e usa tudo durante os 7 dias grátis. Só informa a forma de pagamento se decidir assinar.</p></details>
-      <details><summary>Quanto custa depois do teste?</summary><p class="js-faq-price"><span class="js-price-inline">R$ 29,90</span> por mês, com todos os recursos. Sem fidelidade: você cancela quando quiser.</p></details>
+      <details><summary>Preciso de cartão de crédito para testar?</summary><p>Não. Você cria a conta e usa tudo durante os <span class="js-trial-days">7</span> dias grátis. Só escolhe o plano e informa a forma de pagamento se decidir assinar.</p></details>
+      <details><summary>Quanto custa depois do teste?</summary><p class="js-faq-price">A partir de <span class="js-price-inline">R$ 79,90</span> por mês, conforme o plano. Sem fidelidade: você cancela quando quiser.</p></details>
+      <details><summary>Qual a diferença entre os planos?</summary><p class="js-faq-diff">O número de profissionais: o Solo é para quem atende sozinho e o Clínica vai até 5 profissionais. Os recursos são os mesmos nos dois.</p></details>
+      <details><summary>Quem conta como profissional?</summary><p>Administradores e fisioterapeutas com acesso ativo. A recepção não entra no limite.</p></details>
+      <details><summary>Posso trocar de plano depois?</summary><p>Sim, quando quiser, em Configurações → Assinatura e dados. O valor novo vale a partir da próxima cobrança.</p></details>
       <details><summary>Os lembretes saem do meu WhatsApp?</summary><p>Sim. Você conecta o WhatsApp da clínica com um QR Code e as mensagens saem do seu número, com o nome do paciente, a data e o horário.</p></details>
       <details><summary>O que acontece quando o paciente responde?</summary><p>Se ele responder SIM, a consulta fica como "Confirmado" na agenda. Se responder NÃO, a consulta é desmarcada e o horário fica livre.</p></details>
+      <details><summary>Vocês me ajudam a começar?</summary><p>Sim. Pelo botão "Suporte" dentro do sistema<span class="js-wa-text" hidden> ou pelo nosso WhatsApp</span>, a gente tira dúvidas e, se você quiser, faz a configuração junto com você.</p></details>
       <details><summary>Preciso instalar algum programa?</summary><p>Não. A Fision funciona no navegador do computador, tablet ou celular. No celular, dá para adicionar à tela inicial e usar como aplicativo.</p></details>
       <details><summary>Os dados dos meus pacientes ficam seguros?</summary><p>Sim. O prontuário é criptografado, cada clínica tem seus dados isolados, o acesso é por perfil e todas as alterações ficam registradas, seguindo a LGPD.</p></details>
       <details><summary>E se eu não gostar?</summary><p>Não precisa fazer nada: sem cartão cadastrado, nada é cobrado. Seus dados continuam disponíveis para consulta e exportação.</p></details>
@@ -158,14 +207,15 @@
   <div class="wrap cta-in">
     <img src="/img/fision-mark.svg" alt="" width="56" height="56">
     <h2>Deixe a confirmação das consultas com o WhatsApp.</h2>
-    <p class="offer-line">Sem cartão. Depois, <span class="js-price-inline">R$ 29,90</span>/mês se você decidir continuar.</p>
+    <p class="offer-line">Sem cartão. Depois, <span class="js-price-inline">a partir de R$ 79,90</span>/mês se você decidir continuar.</p>
     <div class="hero-actions center">
       <a href="/app?lang=pt#/criar-conta" class="btn btn-primary btn-lg" data-cta="fim_da_pagina">Testar grátis por <span class="js-trial-days">7</span> dias</a>
-      <a href="/app?lang=pt" class="btn btn-outline btn-lg">Já tenho conta</a>
+      <a href="#" class="btn btn-outline btn-lg js-wa" data-cta="whatsapp" target="_blank" rel="noopener" hidden>Tirar dúvidas no WhatsApp</a>
     </div>
   </div>
 </section>
 </main>
+
 
 <footer class="foot foot-min">
   <div class="wrap foot-bottom">
