@@ -294,6 +294,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     const vars = apptVars({ start: loc, patient_name: 'Maria Exemplo', professional_name: ctx.user.name }, await clinicVars());
     const text = `${render(rem.text, vars)}${rem.ask ? `\n\n${render(cfg.ask_text, vars)}` : ''}\n\n(mensagem de teste)`;
     await evo.sendText(a.instance, number, text);
+    await currentSql().unsafe('UPDATE saas.clinics SET wa_test_at=COALESCE(wa_test_at, now()) WHERE id=$1', [ctx.clinic.id]); // passo dos primeiros passos
     return { ok: true, text };
   });
 

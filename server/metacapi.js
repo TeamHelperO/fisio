@@ -38,8 +38,10 @@ function browserIds(cookies, headers, ip) {
 function pixelId() { const id = config.get('META_PIXEL_ID'); return /^\d{10,20}$/.test(id) ? id : null; }
 function enabled() { return !!(process.env.META_CAPI_TOKEN && pixelId()); }
 
-// Envia um Purchase. Nunca lança erro (o webhook do pagamento precisa responder 200): devolve { ok, error }.
-async function sendPurchase({ eventId, value, currency = 'BRL', email, phone, fbp, fbc, ua, ip, eventTime, sourceUrl }) {
+// Evento de conversão pelo servidor (Purchase, ativação…). Nunca lança erro: devolve { ok, error }.
+// O event_id é o mesmo que o navegador manda como eventID, para o Meta contar uma vez só.
+const ACTIVATION_EVENT = 'AtivouConta'; // evento personalizado: conta com os primeiros passos feitos
+async function sendEvent({ name, eventId, email, phone, fbp, fbc, ua, ip, eventTime, sourceUrl, custom }) {
   if (!enabled()) return { ok: false, error: 'não configurado' };
   const user = {};
   const em = normEmail(email); if (em) user.em = [sha256(em)];
@@ -50,13 +52,13 @@ async function sendPurchase({ eventId, value, currency = 'BRL', email, phone, fb
   if (ip) user.client_ip_address = ip;
   const body = {
     data: [{
-      event_name: 'Purchase',
+      event_name: name,
       event_time: Math.floor((eventTime || Date.now()) / 1000),
       event_id: String(eventId),
       action_source: 'website',
       ...(sourceUrl ? { event_source_url: sourceUrl } : {}),
       user_data: user,
-      custom_data: { currency, value: Math.round(Number(value) * 100) / 100, content_name: 'assinatura-fision', content_type: 'product', content_ids: ['fision-mensal'] },
+      ...(custom ? { custom_data: custom } : {}),
     }],
     access_token: process.env.META_CAPI_TOKEN,
   };
@@ -72,5 +74,10 @@ async function sendPurchase({ eventId, value, currency = 'BRL', email, phone, fb
     return { ok: false, error: String(e.message || e).slice(0, 300) };
   }
 }
+// Purchase de um pagamento de assinatura
+function sendPurchase({ value, currency = 'BRL', ...rest }) {
+  return sendEvent({ ...rest, name: 'Purchase',
+    custom: { currency, value: Math.round(Number(value) * 100) / 100, content_name: 'assinatura-fision', content_type: 'product', content_ids: ['fision-mensal'] } });
+}
 
-module.exports = { enabled, sendPurchase, browserIds, normEmail, normPhone };
+module.exports = { enabled, sendPurchase, sendEvent, ACTIVATION_EVENT, browserIds, normEmail, normPhone };

@@ -230,7 +230,25 @@ async function dashboard(view) {
       card('Novas clínicas — últimos 30 dias', h('div', { class: 'card-body' }, barChart(d.signups_30d.map((s) => ({ label: s.day.slice(8), value: s.n })), { height: 190 }))),
       card('Cadastros recentes', d.recent.length ? table(['Clínica', 'Responsável', 'Criada', 'Situação'], d.recent.map((c) =>
         h('tr', null, h('td', null, h('b', null, c.name)), h('td', null, c.owner_email), h('td', { class: 'nowrap' }, fmtDay(c.created_at)), h('td', null, accessPill(c.access, c)))))
-        : empty('Nenhuma clínica cadastrada ainda.'), h('a', { class: 'btn sm', href: '#/clinicas' }, 'Ver todas'))));
+        : empty('Nenhuma clínica cadastrada ainda.'), h('a', { class: 'btn sm', href: '#/clinicas' }, 'Ver todas'))),
+    activationCard(d.activation));
+}
+// funil de ativação: de cada 100 cadastros dos últimos 30 dias, quantos chegaram a cada passo
+function activationCard(a) {
+  if (!a || !a.order?.length) return null;
+  const pct = (n) => (a.total ? Math.round((n / a.total) * 100) : 0);
+  const bar = (label, n, tone) => h('div', { class: 'funnel-row' },
+    h('div', { class: 'funnel-label' }, label),
+    h('div', { class: 'funnel-track' }, h('div', { class: `funnel-fill ${tone || ''}`, style: { width: `${Math.max(pct(n), n ? 2 : 0)}%` } })),
+    h('div', { class: 'funnel-val' }, h('b', null, n), h('small', null, ` ${pct(n)}%`)));
+  return h('div', { style: { marginTop: '16px' } }, card('Ativação — cadastros dos últimos 30 dias', h('div', { class: 'card-body' },
+    a.total ? h('div', { class: 'funnel' },
+      bar('Criaram a conta', a.total),
+      a.order.map((k) => bar(a.labels[k] || k, a.steps[k] || 0)),
+      bar(`Ativaram (${a.min} passos ou mais)`, a.activated, 'good'),
+      bar('Assinaram', a.paid, 'good'))
+      : empty('Nenhum cadastro nos últimos 30 dias.'),
+    h('small', { class: 'help' }, 'Os passos são os do checklist "Primeiros passos" que aparece no início do sistema para o administrador da clínica. A conta conta como ativada ao concluir 3 passos; nessa hora o evento "AtivouConta" vai para o Pixel do Meta e o "ativou_conta" para o Google Analytics.'))));
 }
 
 // ---------------- Clínicas ----------------
@@ -249,9 +267,11 @@ async function clinicas(view) {
   };
   const render = () => {
     const rows = list.filter(match);
-    wrap.replaceChildren(rows.length ? table(['Clínica', 'Responsável', 'Situação', 'Teste até', 'Usuários', 'Pacientes', 'Atend. 30d', 'Último acesso', ''], rows.map((c) => h('tr', null,
+    wrap.replaceChildren(rows.length ? table(['Clínica', 'Responsável', 'Situação', 'Teste até', 'Primeiros passos', 'Usuários', 'Pacientes', 'Atend. 30d', 'Último acesso', ''], rows.map((c) => h('tr', null,
       h('td', null, h('b', null, c.name), h('div', null, h('small', null, `#${c.id} · desde ${fmtDay(c.created_at)}`))), h('td', null, c.owner_email), h('td', null, accessPill(c.access, c)),
-      h('td', { class: 'nowrap' }, fmtDay(c.trial_ends_at)), h('td', { class: 'right' }, c.stats?.users ?? '—'), h('td', { class: 'right' }, c.stats?.patients ?? '—'),
+      h('td', { class: 'nowrap' }, fmtDay(c.trial_ends_at)),
+      h('td', { class: 'nowrap', title: c.onboarding.length ? `Feito: ${c.onboarding.join(', ')}` : 'Nenhum passo feito' }, `${c.onboarding.length}/5`, c.activated_at ? h('span', { style: { marginLeft: '6px' } }, pill('green', 'ativou')) : null),
+      h('td', { class: 'right' }, c.stats?.users ?? '—'), h('td', { class: 'right' }, c.stats?.patients ?? '—'),
       h('td', { class: 'right' }, c.stats?.appts_30d ?? '—'), h('td', { class: 'nowrap' }, c.stats?.last_login ? fmtDT(c.stats.last_login.replace(' ', 'T')) : '—'),
       h('td', { class: 'actions' }, me.full || me.permissions.includes('clinicas_editar') ? h('button', { class: 'btn sm', onclick: () => manage(c) }, 'Gerenciar') : null)))) : empty('Nenhuma clínica encontrada.'));
   };
@@ -409,19 +429,20 @@ async function whatsapp(view) {
   };
   const W = block('Boas-vindas a cada novo cadastro', 'Sai logo depois do cadastro para o WhatsApp informado (mensagem de serviço, para todos).', st.welcome, ['nome', 'clinica', 'dias', 'link']);
   const CK = block('Acompanhamento no 3º dia de teste', 'Pergunta como está sendo usar o sistema e oferece suporte. Sai uma vez, entre 9h e 20h, para quem está no teste grátis (não vai para quem respondeu SAIR).', st.checkin, ['nome', 'clinica', 'dias', 'link']);
+  const AT = block('Ajuda com os primeiros passos (1º ao 3º dia de teste)', 'Para quem ainda não ativou a conta (menos de 3 dos 5 primeiros passos): diz quantos passos faltam e oferece ajuda. Sai uma vez, entre 9h e 20h, a partir de 20 horas depois do cadastro (não vai para quem respondeu SAIR).', st.activation, ['nome', 'clinica', 'feitos', 'proximo', 'link']);
   const G = block('Agenda do dia', 'Todo dia de manhã, para quem ativou em Configurações → Minha conta. Só sai se houver atendimentos.', st.agenda, ['nome', 'data', 'agenda', 'total', 'clinica']);
   const AU = Object.fromEntries(Object.entries(st.auto).map(([k, cfg]) => [k, block(`Lembrete: ${d.auto_labels[k]}`, 'Só para quem aceitou receber novidades. Sai entre 9h e 20h, no máximo 1 lembrete por dia, com "responda SAIR" no final.', cfg, k === 'inactive' ? ['nome', 'clinica', 'dias', 'link'] : k === 'feedback_offer' ? ['nome', 'clinica', 'desconto', 'link'] : ['nome', 'clinica', 'link'])]));
   const saveMsgs = h('button', { class: 'btn primary' }, 'Salvar mensagens');
   saveMsgs.onclick = async () => {
     saveMsgs.disabled = true;
     try {
-      await put(A('/whatsapp/settings'), { welcome: { on: W.on.checked, text: W.text.value }, checkin: { on: CK.on.checked, text: CK.text.value }, agenda: { on: G.on.checked, text: G.text.value },
+      await put(A('/whatsapp/settings'), { welcome: { on: W.on.checked, text: W.text.value }, checkin: { on: CK.on.checked, text: CK.text.value }, activation: { on: AT.on.checked, text: AT.text.value }, agenda: { on: G.on.checked, text: G.text.value },
         auto: Object.fromEntries(Object.entries(AU).map(([k, b]) => [k, { on: b.on.checked, text: b.text.value }])) });
       toast('Mensagens salvas');
     } catch (e) { toast(e.message, 'error'); }
     saveMsgs.disabled = false;
   };
-  view.append(h('div', { style: { height: '16px' } }), card('Mensagens automáticas', h('div', { class: 'card-body stack' }, W.el, CK.el, G.el, ...Object.values(AU).map((b) => b.el), h('div', null, saveMsgs))));
+  view.append(h('div', { style: { height: '16px' } }), card('Mensagens automáticas', h('div', { class: 'card-body stack' }, W.el, AT.el, CK.el, G.el, ...Object.values(AU).map((b) => b.el), h('div', null, saveMsgs))));
 
   // campanhas
   const cName = h('input', { class: 'input', maxlength: 120, placeholder: 'Ex.: Novidade: chat de suporte' });

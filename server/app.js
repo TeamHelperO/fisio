@@ -2834,7 +2834,8 @@ route('POST', '/api/mp/recebimentos/webhook/:clinicId', async (ctx) => {
 // ====================== WhatsApp (Evolution API): lembretes e confirmação ======================
 const whatsapp = require('./whatsapp')({ route, requireRole, audit, clinicAccess, APP_URL, sha, checkRate, failRate });
 // WhatsApp da Fision (número da plataforma): boas-vindas, agenda do dia, lembretes e campanhas com consentimento
-const fisionWa = require('./platformWa')({ APP_URL, clinicAccess, sha });
+const onboarding = require('./onboarding')({ route, metacapi, APP_URL });
+const fisionWa = require('./platformWa')({ APP_URL, clinicAccess, sha, onboarding });
 fisionWa.registerWebhook({ route, checkRate, failRate });
 fisionWa.registerClinic({ route, audit, normPhone: metacapi.normPhone });
 // lembretes de consulta: chamado a cada poucos minutos por um agendador externo (ou pelo servidor local)
@@ -2848,7 +2849,7 @@ route('GET', '/api/cron/whatsapp', async (ctx) => {
 }, { public: true });
 
 // ====================== Área administrativa da plataforma ======================
-const adminArea = require('./admin')({ hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily: () => lifecycle.daily(), fisionWa });
+const adminArea = require('./admin')({ hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily: () => lifecycle.daily(), fisionWa, onboarding });
 
 // ====================== Tratamento das requisições ======================
 function clientIp(req) {

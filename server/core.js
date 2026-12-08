@@ -542,6 +542,12 @@ CREATE TABLE IF NOT EXISTS saas.coupon_redemptions (
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS coupon_id integer REFERENCES saas.coupons(id) ON DELETE SET NULL;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS mp_coupon_left integer;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS feedback_offer_at timestamptz;
+-- primeiros passos (ativação): passos feitos, quando ativou, teste de lembrete no próprio celular e checklist oculto
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS onboarding_steps text;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS onboarding_at timestamptz;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS activated_at timestamptz;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS wa_test_at timestamptz;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS onboarding_hidden_at timestamptz;
 -- diagnóstico do recebimento: último aviso válido da Evolution e último com segredo errado
 ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_at timestamptz;
 ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_event text;

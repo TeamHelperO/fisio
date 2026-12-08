@@ -50,6 +50,8 @@
     CompleteRegistration: { fb: 'CompleteRegistration', ga: 'sign_up', dl: 'sign_up' },
     StartTrial: { fb: 'StartTrial', ga: 'start_trial', dl: 'start_trial' },
     Purchase: { fb: 'Purchase', ga: 'purchase', dl: 'purchase' },
+    // conta ativada (3 dos primeiros passos): evento personalizado no Meta, para otimizar os anúncios por quem usa
+    Activate: { fbCustom: 'AtivouConta', ga: 'ativou_conta', dl: 'ativou_conta' },
   };
   var MONEY = { generate_lead: 1, sign_up: 1, start_trial: 1, purchase: 1 };
 
@@ -77,6 +79,7 @@
     }
     // eventID igual ao event_id enviado pelo servidor: o Meta conta uma vez só
     if (pixelId && window.fbq && e.fb) window.fbq('track', e.fb, p, eventID ? { eventID: eventID } : {});
+    if (pixelId && window.fbq && e.fbCustom) window.fbq('trackCustom', e.fbCustom, p, eventID ? { eventID: eventID } : {});
     gaSend(e.ga, p, opts);
   }
 

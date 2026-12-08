@@ -3,6 +3,7 @@ import { get } from '../api.js';
 import { state, go, isClinical } from '../state.js';
 import { barChart } from '../charts.js';
 import { appointmentModal } from './agenda.js';
+import { onboardingCard } from './onboarding.js';
 
 function kpi(label, value, ic, sub, tone = '', href) {
   return h(href ? 'a' : 'div', { class: `card kpi ${tone}`, href, style: href ? { color: 'inherit' } : null },
@@ -11,7 +12,7 @@ function kpi(label, value, ic, sub, tone = '', href) {
 }
 
 export async function dashboardPage(view) {
-  const d = await get('/dashboard');
+  const [d, onboard] = await Promise.all([get('/dashboard'), onboardingCard().catch(() => null)]);
   const now = new Date();
   const hour = now.getHours();
   const greet = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
@@ -35,6 +36,7 @@ export async function dashboardPage(view) {
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => go('#/pacientes/novo') }, icon('plus', 16), 'Novo paciente'),
         h('button', { class: 'btn primary', onclick: () => appointmentModal({}, () => dispatchEvent(new Event('fisio:refresh'))) }, icon('calendar', 16), 'Agendar atendimento'))),
+    onboard,
     h('div', { class: 'kpis' },
       kpi('Pacientes cadastrados', d.total, 'users', 'Total no sistema', 'blue', '#/pacientes'),
       kpi('Em tratamento', d.em_tratamento, 'activity', 'Inclui pacientes em avaliação', '', '#/pacientes'),

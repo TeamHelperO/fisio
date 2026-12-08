@@ -263,4 +263,5 @@ export default {
   "Conte com um pouco mais de detalhe o que podemos melhorar": "Tell us in a bit more detail what we could improve",
   "Escreva sua sugestão": "Write your suggestion",
   "Muitas sugestões em pouco tempo. Aguarde alguns minutos.": "Too many suggestions in a short time. Please wait a few minutes.",
+  "Apenas o administrador da clínica pode alterar isto.": "Only the clinic administrator can change this.",
 };

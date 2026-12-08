@@ -19,6 +19,7 @@ const OPTOUT = '\n\n_Para não receber mais mensagens como esta, responda SAIR._
 const DEFAULTS = {
   welcome: { on: true, text: 'Olá, {nome}! 👋 Seja muito bem-vindo(a) à Fision!\n\nA conta da {clinica} está pronta e você tem {dias} dias de teste grátis.\n\nPrecisa de ajuda para começar? Responda esta mensagem ou clique em "Suporte" dentro do sistema: tiramos suas dúvidas e podemos fazer a implantação junto com você.\n\nAcesse: {link}' },
   checkin: { on: true, text: 'Oi, {nome}! Tudo bem? 😊 Já faz {dias} dias que a {clinica} está testando a Fision. Como está sendo usar o sistema?\n\nFicou alguma dúvida ou travou em alguma parte? É só responder esta mensagem que a gente te ajuda. Se quiser, fazemos a configuração junto com você.' },
+  activation: { on: true, text: 'Oi, {nome}! Aqui é da Fision 👋 A {clinica} já fez {feitos} de 5 primeiros passos no sistema.\n\nO próximo é: {proximo}. Quer ajuda? Responda esta mensagem que a gente faz junto com você — leva uns 10 minutos.\n\nAcesse: {link}' },
   agenda: { on: true, text: 'Bom dia, {nome}! ☀️ Sua agenda de hoje, {data}:\n\n{agenda}\n\nBom trabalho!' },
   auto: {
     feedback_offer: { on: true, text: 'Oi, {nome}! 🎁 A {clinica} está no 6º dia de teste da Fision e queremos muito saber a sua opinião.\n\nConte em 2 minutos o que está achando e o que podemos melhorar, e ganhe {desconto} ao assinar: {link}' },
@@ -29,7 +30,7 @@ const DEFAULTS = {
 };
 const AUTO_LABEL = { feedback_offer: 'Opinião com desconto (6º dia do teste)', trial_last: 'Último dia do teste grátis', trial_ended: 'Teste terminou (3 dias depois)', inactive: 'Assinante sem entrar há 7 dias' };
 // nome de cada tipo de envio automático, no histórico das conversas
-const AUTO_KIND = { boas_vindas: 'boas-vindas', agenda: 'agenda do dia', acompanhamento: 'acompanhamento do 3º dia',
+const AUTO_KIND = { boas_vindas: 'boas-vindas', agenda: 'agenda do dia', acompanhamento: 'acompanhamento do 3º dia', ativacao: 'ajuda com os primeiros passos',
   ...Object.fromEntries(Object.entries(AUTO_LABEL).map(([k, v]) => [`auto:${k}`, v.toLowerCase()])) };
 const AUDIENCES = { todos: 'Todos que aceitaram', em_teste: 'Clínicas em teste grátis', assinantes: 'Clínicas assinantes', sem_assinatura: 'Teste terminou ou assinatura inativa' };
 const STOP_WORDS = ['sair', 'parar', 'pare', 'stop', 'descadastrar', 'cancelar inscricao', 'nao quero receber'];
@@ -53,13 +54,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // intervalo entre envios (WA_PLATFORM_DELAY_MS=0 nos testes)
 const gap = () => { const base = process.env.WA_PLATFORM_DELAY_MS !== undefined ? Number(process.env.WA_PLATFORM_DELAY_MS) : 2500; return base ? base + Math.floor(Math.random() * base * 0.6) : 0; };
 
-module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
+module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding }) {
   const db = () => currentSql();
   async function account() { return (await db().unsafe('SELECT * FROM saas.platform_whatsapp WHERE id=1'))[0] || null; }
   function settingsOf(a) {
     let s = {}; try { s = a?.settings ? JSON.parse(a.settings) : {}; } catch { /* inválido */ }
     const auto = {}; for (const k of Object.keys(DEFAULTS.auto)) auto[k] = { ...DEFAULTS.auto[k], ...(s.auto?.[k] || {}) };
-    return { welcome: { ...DEFAULTS.welcome, ...(s.welcome || {}) }, checkin: { ...DEFAULTS.checkin, ...(s.checkin || {}) }, agenda: { ...DEFAULTS.agenda, ...(s.agenda || {}) }, auto };
+    return { welcome: { ...DEFAULTS.welcome, ...(s.welcome || {}) }, checkin: { ...DEFAULTS.checkin, ...(s.checkin || {}) }, activation: { ...DEFAULTS.activation, ...(s.activation || {}) }, agenda: { ...DEFAULTS.agenda, ...(s.agenda || {}) }, auto };
   }
   const connected = (a) => !!(a && a.state === 'open' && evo.enabled());
 
@@ -181,7 +182,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
     });
   }
   async function sweep({ deadlineMs = 20000, now = Date.now() } = {}) {
-    const out = { agenda: 0, acompanhamento: 0, lembretes: 0, campanhas: 0, falhas: 0 };
+    const out = { agenda: 0, acompanhamento: 0, ativacao: 0, lembretes: 0, campanhas: 0, falhas: 0 };
     const anyHour = process.env.WA_PLATFORM_ANY_HOUR === '1'; // só nos testes: ignora as faixas de horário
     const a = await account();
     if (!connected(a)) return out;
@@ -228,6 +229,32 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
         const dias = String(Math.max(3, Math.floor((now - new Date(clinic.created_at).getTime()) / DAY)));
         const text = fill(cfg.checkin.text, { nome: String(c.name || '').split(' ')[0], clinica: clinic.name, dias, link: `${APP_URL}/app` });
         if (count(await deliver(a, { ref, kind: 'acompanhamento', clinicId: c.clinic_id, userId: c.user_id, phone: c.phone, text }), 'acompanhamento')) await sleep(gap());
+      }
+    }
+
+    // ajuda com os primeiros passos: entre 1 e 3 dias de teste, para quem ainda não ativou a conta (menos de 3 passos)
+    // mensagem de suporte, uma vez por pessoa; como o acompanhamento, vai mesmo sem aceitar novidades (não vai para quem respondeu SAIR)
+    if (cfg.activation.on && onboarding) {
+      const rows = await sql.unsafe(`SELECT DISTINCT ON (w.phone_key) w.*, c.timezone FROM saas.user_whatsapp w JOIN saas.clinics c ON c.id=w.clinic_id
+        WHERE w.phone_key IS NOT NULL AND w.marketing_revoked_at IS NULL AND c.subscription_status IS NULL AND c.manual_access IS NULL AND c.lang = 'pt' AND c.activated_at IS NULL
+          AND c.created_at <= to_timestamp($1) - interval '20 hours' AND c.created_at > to_timestamp($1) - interval '3 days' AND c.trial_ends_at > to_timestamp($1)
+        ORDER BY w.phone_key, w.clinic_id, w.user_id`, [now / 1000]);
+      for (const c of rows) {
+        if (late()) return out;
+        const hour = Number(localParts(now, c.timezone).hour);
+        if (!anyHour && (hour < 9 || hour > 20)) continue;
+        const ref = `ativacao:${c.clinic_id}:${c.user_id}`;
+        if ((await sql.unsafe('SELECT 1 FROM saas.wa_platform_log WHERE ref=$1', [ref]))[0]) continue;
+        // no máximo uma mensagem da Fision por número a cada ~20 h (as boas-vindas saem no dia do cadastro)
+        if ((await sql.unsafe("SELECT 1 FROM saas.wa_platform_log WHERE phone=$1 AND status='enviado' AND created_at > now() - interval '20 hours'", [waNumber(c.phone)]))[0]) continue;
+        const clinic = await getClinic(c.clinic_id);
+        if (!clinic) continue;
+        const p = await onboarding.refresh(clinic).catch((e) => { console.error('Primeiros passos', c.clinic_id, e.message); return null; });
+        if (!p || p.activated_at) continue;
+        const nx = onboarding.nextStep(p.done);
+        const text = fill(cfg.activation.text, { nome: String(c.name || '').split(' ')[0], clinica: clinic.name, feitos: String(p.count),
+          proximo: nx ? onboarding.LABELS[nx].toLowerCase() : 'emitir o primeiro recibo', link: `${APP_URL}/app` });
+        if (count(await deliver(a, { ref, kind: 'ativacao', clinicId: c.clinic_id, userId: c.user_id, phone: c.phone, text }), 'ativacao')) await sleep(gap());
       }
     }
 
@@ -440,9 +467,10 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha }) {
       const a = await account();
       const cur = settingsOf(a); const b = ctx.body || {};
       const txt = (v, label) => { const s = String(v ?? '').replace(/\r\n/g, '\n').trim(); if (!s) throw new HttpError(400, `Escreva o texto: ${label}`); if (s.length > MAX_TEXT) throw new HttpError(400, `${label}: no máximo ${MAX_TEXT} caracteres`); return s; };
-      const next = { welcome: { ...cur.welcome }, checkin: { ...cur.checkin }, agenda: { ...cur.agenda }, auto: { ...cur.auto } };
+      const next = { welcome: { ...cur.welcome }, checkin: { ...cur.checkin }, activation: { ...cur.activation }, agenda: { ...cur.agenda }, auto: { ...cur.auto } };
       if (b.welcome) next.welcome = { on: !!b.welcome.on, text: txt(b.welcome.text, 'boas-vindas') };
       if (b.checkin) next.checkin = { on: !!b.checkin.on, text: txt(b.checkin.text, 'acompanhamento do 3º dia') };
+      if (b.activation) next.activation = { on: !!b.activation.on, text: txt(b.activation.text, 'ajuda com os primeiros passos') };
       if (b.agenda) { next.agenda = { on: !!b.agenda.on, text: txt(b.agenda.text, 'agenda do dia') }; if (!next.agenda.text.includes('{agenda}')) throw new HttpError(400, 'O texto da agenda do dia precisa ter {agenda} (onde entra a lista de horários)'); }
       for (const k of Object.keys(DEFAULTS.auto)) if (b.auto?.[k]) next.auto[k] = { on: !!b.auto[k].on, text: txt(b.auto[k].text, AUTO_LABEL[k]) };
       await sql.unsafe(`INSERT INTO saas.platform_whatsapp(id, settings) VALUES (1,$1) ON CONFLICT (id) DO UPDATE SET settings=excluded.settings, updated_at=now()`, [JSON.stringify(next)]);

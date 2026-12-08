@@ -64,7 +64,7 @@ function permFor(method, path) {
 const cleanPerms = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((k) => PERM_KEYS.has(k)))];
 
 module.exports = function registerAdmin(deps) {
-  const { hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily } = deps;
+  const { hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily, onboarding } = deps;
 
   // ---------- Sessão do administrador (cookie próprio, restrito a /api/admin) ----------
   const setCookie = (res, token, maxAge) => res.setHeader('Set-Cookie',
@@ -344,13 +344,18 @@ module.exports = function registerAdmin(deps) {
     subscription_status: c.subscription_status, current_period_end: c.current_period_end, cancel_at_period_end: c.cancel_at_period_end,
     stripe_customer_id: c.stripe_customer_id, mp_preapproval_id: c.mp_preapproval_id,
     billing_provider: c.billing_provider || (c.stripe_subscription_id ? 'stripe' : null), manual_access: c.manual_access, access: clinicAccess(c),
+    onboarding: c.onboarding_steps ? c.onboarding_steps.split(',').filter(Boolean) : [], activated_at: c.activated_at || null,
   });
 
   adminRoute('GET', '/api/admin/clinics', async (ctx) => {
     const withStats = ctx.query.get('stats') === '1';
     const rows = await sql.unsafe('SELECT * FROM saas.clinics ORDER BY created_at DESC');
     const out = [];
-    for (const c of rows) out.push({ ...view(c), stats: withStats ? await clinicStats(c) : undefined });
+    for (const c of rows) {
+      // primeiros passos atualizados junto com as contagens (os dados da clínica já estão sendo lidos)
+      if (withStats && onboarding) { try { const p = await onboarding.refresh(c); c.onboarding_steps = onboarding.STEPS.filter((k) => p.done[k]).join(','); c.activated_at = p.activated_at; } catch (e) { console.error('Primeiros passos', c.id, e.message); } }
+      out.push({ ...view(c), stats: withStats ? await clinicStats(c) : undefined });
+    }
     return out;
   });
   adminRoute('PUT', '/api/admin/clinics/:id', async (ctx) => {
@@ -475,6 +480,18 @@ module.exports = function registerAdmin(deps) {
       else if (a.mode === 'readonly') count.readonly++;
     }
     const decided = clinics.filter((c) => c.subscription_status || new Date(c.trial_ends_at).getTime() < now).length;
+    // funil de ativação dos cadastros dos últimos 30 dias (passos atualizados agora, no máximo 300 clínicas)
+    const recentSignups = clinics.filter((c) => now - new Date(c.created_at).getTime() <= 30 * 86400e3)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 300);
+    const activation = { total: recentSignups.length, steps: {}, activated: 0, paid: 0, labels: onboarding ? onboarding.LABELS : {}, order: onboarding ? onboarding.STEPS : [], min: onboarding ? onboarding.ACTIVATION : 0 };
+    for (const k of activation.order) activation.steps[k] = 0;
+    for (const c of recentSignups) {
+      let done = c.onboarding_steps ? c.onboarding_steps.split(',') : []; let act = c.activated_at;
+      if (onboarding) { try { const p = await onboarding.refresh(c); done = onboarding.STEPS.filter((k) => p.done[k]); act = p.activated_at; } catch (e) { console.error('Primeiros passos', c.id, e.message); } }
+      for (const k of done) if (k in activation.steps) activation.steps[k]++;
+      if (act) activation.activated++;
+      if (c.last_payment_at || ['active', 'past_due'].includes(c.subscription_status)) activation.paid++;
+    }
     const signups = await sql.unsafe(`SELECT to_char(d, 'YYYY-MM-DD') AS day, COUNT(c.id) AS n
       FROM generate_series(current_date - 29, current_date, interval '1 day') d
       LEFT JOIN saas.clinics c ON c.created_at::date = d::date GROUP BY d ORDER BY d`);
@@ -493,7 +510,7 @@ module.exports = function registerAdmin(deps) {
     return {
       count, users, marketing_opt_in: optIn,
       conversion: decided ? Math.round((clinics.filter((c) => ['active', 'past_due'].includes(c.subscription_status)).length / decided) * 1000) / 10 : null,
-      signups_30d: signups.map((r) => ({ day: r.day, n: r.n })), recent, mrr, billing_enabled: stripe.enabled() || mp.enabled(),
+      signups_30d: signups.map((r) => ({ day: r.day, n: r.n })), recent, mrr, billing_enabled: stripe.enabled() || mp.enabled(), activation,
     };
   });
 

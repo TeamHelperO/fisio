@@ -653,3 +653,24 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .sp-chans .nav-badge { margin-left: 6px; }
 .sp-item-sub .badge + .badge { margin-left: 4px; }
 .sup-msg.me.auto .sup-bubble { background: var(--surface-2); color: var(--text-2); border: 1px dashed var(--border-strong); }
+
+/* Primeiros passos (início do sistema) */
+.card.onboard { margin-bottom: 18px; border-color: var(--primary-100); }
+.onboard-bar { height: 8px; margin: 0 18px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.onboard-bar > div { height: 100%; background: var(--primary); border-radius: 99px; transition: width .3s; }
+.onboard-list { list-style: none; margin: 0; padding: 8px 10px 12px; }
+.onboard-list li { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 10px; }
+.onboard-list li.next { background: var(--primary-50); }
+.onboard-list li small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.onboard-list li.done b { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+.onboard-check { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-strong); display: grid; place-items: center; color: #fff; }
+.onboard-list li.done .onboard-check { background: var(--green); border-color: var(--green); }
+@media (max-width: 640px) { .onboard-list li { flex-wrap: wrap; } .onboard-list li .btn { margin-left: 34px; } }
+/* Admin: funil de ativação */
+.funnel { display: grid; gap: 8px; margin-bottom: 10px; }
+.funnel-row { display: grid; grid-template-columns: minmax(150px, 280px) 1fr 80px; gap: 10px; align-items: center; font-size: 13px; }
+.funnel-track { height: 14px; background: var(--surface-3); border-radius: 6px; overflow: hidden; }
+.funnel-fill { height: 100%; background: var(--blue); border-radius: 6px; }
+.funnel-fill.good { background: var(--green); }
+.funnel-val { text-align: right; white-space: nowrap; }
+.funnel-val small { color: var(--muted); }
