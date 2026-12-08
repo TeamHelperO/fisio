@@ -103,7 +103,8 @@ async function onPaid(clinicId, paymentId, provider, mp) {
   const left = Number(c.mp_coupon_left) - 1;
   if (left > 0) { await db().unsafe('UPDATE saas.clinics SET mp_coupon_left=$2 WHERE id=$1', [clinicId, left]); return; }
   try {
-    await mp.request('PUT', `/preapproval/${encodeURIComponent(c.mp_preapproval_id)}`, { auto_recurring: { transaction_amount: mp.price() } });
+    const planPrice = (await db().unsafe('SELECT p.price FROM saas.plans p JOIN saas.clinics c ON c.plan_id=p.id WHERE c.id=$1', [clinicId]))[0]?.price; // preço cheio do plano da clínica
+    await mp.request('PUT', `/preapproval/${encodeURIComponent(c.mp_preapproval_id)}`, { auto_recurring: { transaction_amount: planPrice ? Number(planPrice) : mp.price() } });
     await db().unsafe('UPDATE saas.clinics SET mp_coupon_left=NULL WHERE id=$1', [clinicId]);
   } catch (e) {
     // tenta de novo no próximo pagamento; o erro fica no log para a equipe corrigir à mão no Mercado Pago

@@ -203,6 +203,14 @@ const DEFAULTS = {
   jornada_recuperar_1: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Não assinou: seus dados continuam aqui","when":"3 dias depois do fim do teste grátis, se a clínica não assinou.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Seus dados na Fision continuam guardados","body":"Olá, {{nome}}!\n\nO teste grátis da {{clinica}} terminou, mas tudo o que você cadastrou continua guardado: pacientes, prontuários e agenda.\n\nPara voltar a registrar atendimentos, é só assinar. Leva menos de 2 minutos.\n\nFicou alguma dúvida antes de decidir? Clique em \"Suporte\" dentro da Fision e fale com a gente.","button":"Assinar a Fision"},
   jornada_recuperar_2: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Não assinou: o que faltou?","when":"10 dias depois do fim do teste grátis, se a clínica não assinou. As respostas aparecem em /admin → Suporte.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"{{nome}}, o que faltou para a Fision servir para você?","body":"Olá, {{nome}}!\n\nVimos que a {{clinica}} não seguiu com a Fision depois do teste. Pode nos contar o motivo? É só um clique, e ajuda muito a gente a melhorar.","button":"Responder","choices":[["Preço","preco"],["Faltou alguma função","funcao"],["Não tive tempo de testar","tempo"],["Uso outro sistema","outro_sistema"],["Outro motivo","outro"]],"choicePath":"opiniao?tipo=perdido&nota="},
   jornada_recuperar_3: {"group":"Jornada do cliente","optional":true,"link":true,"name":"Não assinou: último contato","when":"30 dias depois do fim do teste grátis, se a clínica não assinou.","vars":{"nome":"Nome da pessoa","clinica":"Nome da clínica"},"subject":"Ainda dá tempo de voltar, {{nome}}","body":"Olá, {{nome}}!\n\nEste é nosso último lembrete. Os dados da {{clinica}} continuam guardados na Fision, e você pode voltar a usar quando quiser, é só assinar.\n\nSe quiser ajuda para recomeçar, fale com a gente pelo \"Suporte\": fazemos a implantação junto com você.","button":"Voltar para a Fision"},
+  mudanca_plano: {
+    group: 'Ciclo do cliente', optional: false, name: 'Mudança de plano ou preço',
+    when: 'Enviado quando a plataforma agenda a mudança do plano de um assinante (/admin → Planos), com pelo menos 30 dias de antecedência.',
+    vars: { nome: 'Nome da pessoa', clinica: 'Nome da clínica', plano: 'Nome do plano novo', valor: 'Valor mensal do plano novo', data: 'Data em que a mudança vale' }, link: true,
+    subject: 'Sua assinatura da Fision vai mudar em {{data}}',
+    body: 'Olá, {{nome}}!\n\nA partir de {{data}}, a assinatura da {{clinica}} passa para o plano {{plano}}, por {{valor}} por mês. A cobrança seguinte a essa data já vem com o valor novo.\n\nVocê pode escolher outro plano antes disso em Configurações → Assinatura e dados. Se preferir não continuar, também pode cancelar por lá, sem multa.\n\nFicou com alguma dúvida? Clique em "Suporte" dentro da Fision e fale com a gente.',
+    button: 'Ver os planos',
+  },
   assinatura_cancelada: {
     group: 'Ciclo do cliente', optional: true, name: 'Assinatura cancelada',
     when: 'Enviado quando a assinatura é cancelada.',
@@ -217,7 +225,7 @@ const SAMPLE = { nome: 'Ana Souza', clinica: 'Clínica Movimento', validade: '48
   dias: '3', data_fim: '27/11/2026', proxima_cobranca: '24/12/2026', acesso_ate: '24/12/2026',
   paciente: 'João Pereira', telefone: '(11) 98888-7777', data: '02/12/2026', hora: '14:00', profissional: 'Dra. Helena Prado',
   endereco: 'Rua das Flores, 100 — Centro', telefone_clinica: '(11) 3333-4444', motivo: 'O horário não está mais disponível.',
-  documento: 'Termo de consentimento — LGPD (v1.0)', mes: 'novembro de 2026', atendimentos: '48', pacientes_novos: '6', evolucoes: '41', recebido: 'R$ 6.240,00', desconto: '50% de desconto na primeira mensalidade' };
+  documento: 'Termo de consentimento — LGPD (v1.0)', mes: 'novembro de 2026', atendimentos: '48', pacientes_novos: '6', evolucoes: '41', recebido: 'R$ 6.240,00', desconto: '50% de desconto na primeira mensalidade', plano: 'Clínica', valor: 'R$ 169,90' };
 
 const VAR_RE = /\{\{\s*([a-z_]+)\s*\}\}/g;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

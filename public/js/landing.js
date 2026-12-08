@@ -143,6 +143,45 @@
     var qrEl = $('.js-qr');
     if (qrEl) import('/js/qr.js').then(function (m) { qrEl.innerHTML = m.qrSvg('Fision - exemplo ilustrativo de pagamento Pix', 3); }).catch(function () {});
 
+    function renderPlans(p) {
+      var brl = function (v) { return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
+      var min = Math.min.apply(null, p.plans.map(function (x) { return Number(x.price); }));
+      var max = Math.max.apply(null, p.plans.map(function (x) { return Number(x.price); }));
+      setText('.js-price-inline', (p.plans.length > 1 ? 'a partir de ' : '') + brl(min));
+      $$('.js-price-day-box').forEach(function (el) { el.hidden = true; });
+      $$('.js-faq-price').forEach(function (el) {
+        el.textContent = p.plans.length > 1 ? 'Depende do plano: de ' + brl(min) + ' a ' + brl(max) + ' por mês. No teste grátis você usa todos os recursos. Sem fidelidade: você cancela quando quiser.'
+          : brl(min) + ' por mês. Sem fidelidade: você cancela quando quiser.';
+      });
+      var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+      var feats = p.features_all || {};
+      $$('.price-card').forEach(function (old) {
+        var link = old.querySelector('a.btn'); var href = link ? link.getAttribute('href') : '/app?lang=pt#/criar-conta';
+        var days = (old.querySelector('.js-trial-days') || {}).textContent || String(p.trial_days || 7);
+        var grid = el('div', 'plans-grid');
+        p.plans.forEach(function (pl) {
+          var c = el('div', 'plan' + (pl.highlight ? ' hl' : ''));
+          if (pl.highlight) c.appendChild(el('span', 'plan-tag', 'Mais escolhido'));
+          c.appendChild(el('h3', null, pl.name));
+          var pr = el('div', 'price'); pr.appendChild(el('span', null, brl(pl.price))); pr.appendChild(el('small', null, '/mês')); c.appendChild(pr);
+          if (pl.description) c.appendChild(el('p', 'plan-desc', pl.description));
+          var ul = el('ul', 'checks');
+          ul.appendChild(el('li', null, pl.max_pros ? (pl.max_pros === 1 ? '1 profissional' : 'Até ' + pl.max_pros + ' profissionais') : 'Profissionais sem limite'));
+          ul.appendChild(el('li', null, 'Agenda, prontuário, financeiro e recibos'));
+          Object.keys(feats).forEach(function (k) { ul.appendChild(el('li', pl.features.indexOf(k) >= 0 ? null : 'off', feats[k])); });
+          c.appendChild(ul);
+          var a = el('a', 'btn ' + (pl.highlight ? 'btn-primary' : 'btn-ghost') + ' btn-block', 'Testar grátis por ' + days + ' dias');
+          a.href = href; a.setAttribute('data-cta', 'plano-' + pl.id);
+          c.appendChild(a);
+          grid.appendChild(c);
+        });
+        var note = el('p', 'micro plans-note', 'Todos os planos começam com ' + days + ' dias grátis com tudo liberado, sem cartão. Você escolhe o plano só se decidir continuar.');
+        var box = el('div', 'plans-wrap'); box.appendChild(grid); box.appendChild(note);
+        old.parentNode.insertBefore(box, old);
+        old.hidden = true;
+      });
+    }
+
     // preço e dias de teste configurados no painel administrativo
     var setText = function (sel, txt) { $$(sel).forEach(function (el) { el.textContent = txt; }); };
     fetch('/api/public/plan').then(function (r) { return r.json(); }).then(function (p) {
@@ -172,6 +211,8 @@
         setText('.js-price-day', brl(Math.ceil((p.price / 30) * 100) / 100));
         $$('.js-price-day-box').forEach(function (el) { el.hidden = false; });
       }
+      // planos criados no /admin: um cartão por plano (só na página em português)
+      if (!EN && p.plans && p.plans.length) renderPlans(p);
       if (p.support_email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.support_email)) {
         $$('.js-support').forEach(function (s) { s.href = 'mailto:' + p.support_email; s.hidden = false; });
       }

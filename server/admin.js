@@ -38,6 +38,7 @@ const PERMS = [
   ['campanhas', 'Campanhas de e-mail', 'Criar e enviar campanhas de e-mail marketing'],
   ['afiliados', 'Afiliados', 'Ver afiliados, alterar a taxa e marcar comissões como pagas'],
   ['cupons', 'Cupons', 'Criar, alterar e desativar cupons de desconto da assinatura'],
+  ['planos', 'Planos', 'Criar e alterar planos da assinatura e agendar a mudança de plano dos assinantes'],
   ['auditoria', 'Registro de ações', 'Ver o que cada pessoa fez no painel'],
 ];
 const PERM_KEYS = new Set(PERMS.map(([k]) => k));
@@ -58,13 +59,14 @@ function permFor(method, path) {
   if (p.startsWith('/campaigns')) return ['campanhas'];
   if (p.startsWith('/affiliate') || p.startsWith('/commissions')) return ['afiliados'];
   if (p.startsWith('/coupons')) return ['cupons'];
+  if (p.startsWith('/plans')) return ['planos'];
   if (p === '/audit') return ['auditoria'];
   return ['*']; // administradores, cargos e qualquer rota nova não listada: só acesso total
 }
 const cleanPerms = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((k) => PERM_KEYS.has(k)))];
 
 module.exports = function registerAdmin(deps) {
-  const { hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily, onboarding } = deps;
+  const { hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily, onboarding, plans } = deps;
 
   // ---------- Sessão do administrador (cookie próprio, restrito a /api/admin) ----------
   const setCookie = (res, token, maxAge) => res.setHeader('Set-Cookie',
@@ -345,6 +347,7 @@ module.exports = function registerAdmin(deps) {
     stripe_customer_id: c.stripe_customer_id, mp_preapproval_id: c.mp_preapproval_id,
     billing_provider: c.billing_provider || (c.stripe_subscription_id ? 'stripe' : null), manual_access: c.manual_access, access: clinicAccess(c),
     onboarding: c.onboarding_steps ? c.onboarding_steps.split(',').filter(Boolean) : [], activated_at: c.activated_at || null,
+    plan_id: c.plan_id || null, plan_next_id: c.plan_next_id || null, plan_next_at: c.plan_next_at || null, currency: c.currency || 'BRL',
   });
 
   adminRoute('GET', '/api/admin/clinics', async (ctx) => {
@@ -417,6 +420,7 @@ module.exports = function registerAdmin(deps) {
 
   // ---------- Cupons de desconto ----------
   require('./coupons').registerAdmin({ adminRoute, log });
+  if (plans) plans.registerAdmin(adminRoute, log); // planos da assinatura
 
   // ---------- Programa de afiliados ----------
   const num = (v) => (v === null || v === undefined ? null : Number(v));

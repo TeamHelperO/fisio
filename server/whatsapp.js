@@ -130,7 +130,9 @@ function intent(text) {
   return null;
 }
 
-module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, APP_URL, sha, checkRate, failRate }) {
+module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, APP_URL, sha, checkRate, failRate, plans }) {
+  // plano da clínica sem o recurso do WhatsApp: nenhum envio automático
+  const allowed = async (clinic) => !plans || plans.has(await plans.entitlements(clinic), 'whatsapp');
   const sha256 = sha;
   async function account(clinicId) { return (await currentSql().unsafe('SELECT * FROM saas.clinic_whatsapp WHERE clinic_id=$1', [clinicId]))[0] || null; }
   async function loadCfg() {
@@ -439,7 +441,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
       const left = maxMessages - out.enviados - out.falhas;
       if (left <= 0 || Date.now() - start > deadlineMs) break;
       const clinic = await getClinic(w.clinic_id);
-      if (!clinic || clinicAccess(clinic).mode !== 'full') continue;
+      if (!clinic || clinicAccess(clinic).mode !== 'full' || !(await allowed(clinic))) continue;
       out.clinicas++;
       try { const r = await sweepClinic(clinic, w, left); out.enviados += r.sent; out.falhas += r.failed; }
       catch (e) { out.falhas++; console.error('WhatsApp: lembretes da clínica', w.clinic_id, e.message); }
@@ -451,7 +453,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
   // Chamado pela agenda e pelo agendamento online. Nunca derruba o agendamento: erros ficam no histórico.
   async function welcome(clinic, apptId) {
     try {
-      if (!apptId || !evo.enabled() || clinicAccess(clinic).mode !== 'full') return null;
+      if (!apptId || !evo.enabled() || clinicAccess(clinic).mode !== 'full' || !(await allowed(clinic))) return null;
       const a = (await currentSql().unsafe("SELECT * FROM saas.clinic_whatsapp WHERE clinic_id=$1 AND state='open'", [clinic.id]))[0];
       if (!a) return null;
       const tz = clinic.timezone || 'America/Sao_Paulo';

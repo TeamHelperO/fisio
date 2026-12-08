@@ -1,4 +1,5 @@
 import { tr, h, icon, toast, $, loading, LABELS, confirmDialog, brandLogo, langPicker } from './ui.js';
+import { featureForRoute, hasFeature, lockedCard } from './pages/planlock.js';
 import { get, post } from './api.js';
 import { phoneField } from './phone.js';
 import { mountSupport, unmountSupport } from './support.js';
@@ -354,6 +355,9 @@ async function router() {
   const c = shell.content;
   if (!r) { c.replaceChildren(h('div', { class: 'empty' }, h('p', null, 'Página não encontrada.'))); return; }
   if (r[2] && !isClinical()) { c.replaceChildren(h('div', { class: 'notice' }, icon('shield'), 'Seu perfil não tem acesso aos registros clínicos (prontuário).')); return; }
+  // tela de um recurso que o plano da clínica não inclui (as abas de Configurações tratam o seu próprio caso)
+  const lockF = top !== 'configuracoes' ? featureForRoute(path) : null;
+  if (lockF && !hasFeature(lockF)) { c.replaceChildren(lockedCard(lockF)); return; }
   const params = path.match(r[0]).slice(1);
   const seq = ++renderSeq;
   c.replaceChildren(loading());

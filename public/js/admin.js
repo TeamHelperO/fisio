@@ -143,7 +143,7 @@ function setupScreen(enabled) {
 }
 
 // ---------------- Layout ----------------
-const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Conversas', 'send', 'Suporte'], ['opinioes', 'Sugestões e opiniões', 'file', 'Suporte'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['cupons', 'Cupons', 'receipt'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
+const NAV = [['dashboard', 'Dashboard', 'dashboard'], ['suporte', 'Conversas', 'send', 'Suporte'], ['opinioes', 'Sugestões e opiniões', 'file', 'Suporte'], ['whatsapp', 'WhatsApp da Fision', 'phone'], ['clinicas', 'Clínicas', 'users'], ['financeiro', 'Financeiro', 'wallet'], ['recebimentos', 'Recebimentos e taxas', 'receipt'], ['usuarios', 'Usuários e marketing', 'phone'], ['apis', 'APIs e integrações', 'settings'], ['emails', 'E-mails', 'file'], ['campanhas', 'Campanhas', 'trending'], ['afiliados', 'Afiliados', 'send'], ['cupons', 'Cupons', 'receipt'], ['planos', 'Planos', 'wallet'], ['admins', 'Equipe e cargos', 'shield'], ['auditoria', 'Registro de ações', 'history'], ['conta', 'Minha conta', 'settings']];
 // o que cada pessoa pode abrir: administrador (acesso total) vê tudo; funcionário só o que o cargo libera
 const PERM_OF = { opinioes: 'suporte' }; // páginas que usam a permissão de outra área
 const can = (p) => !!me && (me.full || p === 'conta' || (p === 'clinicas' ? me.permissions.some((k) => k === 'clinicas' || k === 'clinicas_editar') : p !== 'admins' && me.permissions.includes(PERM_OF[p] || p)));
@@ -184,7 +184,7 @@ function buildShell() {
   window.__supNavRefresh = pollSup;
 }
 
-const PAGES = { dashboard, suporte, opinioes, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, cupons, admins, auditoria, conta };
+const PAGES = { dashboard, suporte, opinioes, whatsapp, clinicas, financeiro, recebimentos, usuarios, apis, emails, campanhas, afiliados, cupons, planos, admins, auditoria, conta };
 let seq = 0;
 async function router() {
   if (!me) return;
@@ -728,6 +728,95 @@ async function suporte(view) {
 
 // ---------------- Afiliados (Indique e ganhe) ----------------
 // ---------------- Cupons de desconto ----------------
+// ---------------- Planos da assinatura ----------------
+async function planos(view) {
+  const d = await get(A('/plans'));
+  const F = d.features;
+  const today = new Date(); const minDate = new Date(today.getTime() + d.notice_days * 86400e3).toISOString().slice(0, 10);
+  const planName = (id) => d.plans.find((p) => p.id === id)?.name || `#${id}`;
+  const form = (p = {}) => {
+    const f = {
+      name: h('input', { class: 'input', value: p.name || '', maxlength: 40, placeholder: 'Ex.: Autônomo' }),
+      price: h('input', { class: 'input', value: p.price != null ? String(p.price).replace('.', ',') : '', placeholder: 'Ex.: 69,90', inputmode: 'decimal' }),
+      max_pros: h('input', { class: 'input', type: 'number', min: 1, value: p.max_pros ?? '', placeholder: 'Sem limite' }),
+      description: h('input', { class: 'input', value: p.description || '', maxlength: 300, placeholder: 'Ex.: Para quem atende sozinho' }),
+      sort: h('input', { class: 'input', type: 'number', value: p.sort ?? d.plans.length + 1 }),
+      active: h('input', { type: 'checkbox', checked: p.active ?? true }),
+      highlight: h('input', { type: 'checkbox', checked: !!p.highlight }),
+    };
+    const feats = Object.fromEntries(Object.keys(F).map((k) => [k, h('input', { type: 'checkbox', checked: p.id ? p.features.includes(k) : true })]));
+    const body = h('div', { class: 'stack' },
+      h('div', { class: 'form-grid cols-2' },
+        h('label', { class: 'field' }, h('span', null, 'Nome do plano'), f.name),
+        h('label', { class: 'field' }, h('span', null, 'Preço mensal (R$)'), f.price, p.id ? h('small', { class: 'help' }, 'Mudar o preço vale para novas assinaturas. Para quem já assina, use "Mudar plano dos assinantes".') : null),
+        h('label', { class: 'field' }, h('span', null, 'Limite de profissionais'), f.max_pros, h('small', { class: 'help' }, 'Administradores e fisioterapeutas ativos. A recepção não conta. Vazio = sem limite.')),
+        h('label', { class: 'field' }, h('span', null, 'Ordem na tela'), f.sort)),
+      h('label', { class: 'field' }, h('span', null, 'Descrição curta'), f.description),
+      h('div', { class: 'field' }, h('span', null, 'Recursos incluídos'),
+        h('small', { class: 'help' }, 'Agenda, pacientes, prontuário, financeiro e recibos estão em todos os planos.'),
+        h('div', { class: 'stack', style: { gap: '6px', marginTop: '6px' } }, Object.entries(F).map(([k, label]) => h('label', { class: 'terms-check' }, feats[k], h('span', null, label))))),
+      h('label', { class: 'terms-check' }, f.highlight, h('span', null, 'Destacar como "Mais escolhido"')),
+      h('label', { class: 'terms-check' }, f.active, h('span', null, 'Ativo (aparece para as clínicas escolherem)')));
+    const save = h('button', { class: 'btn primary' }, p.id ? 'Salvar' : 'Criar plano');
+    const m = modal({ title: p.id ? `Plano ${p.name}` : 'Novo plano', body, actions: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Voltar'), save] });
+    save.onclick = async () => {
+      save.disabled = true;
+      const v = { name: f.name.value, price: f.price.value, max_pros: f.max_pros.value === '' ? null : f.max_pros.value, description: f.description.value, sort: f.sort.value,
+        active: f.active.checked, highlight: f.highlight.checked, features: Object.keys(F).filter((k) => feats[k].checked) };
+      try {
+        if (p.id) await put(A(`/plans/${p.id}`), v); else await post(A('/plans'), v);
+        toast(p.id ? 'Plano atualizado' : 'Plano criado'); m.close(); refresh();
+      } catch (e) { toast(e.message, 'error'); save.disabled = false; }
+    };
+  };
+  const remove = async (p) => {
+    if (!(await confirmDialog(`Excluir o plano ${p.name}?`, { danger: true, okLabel: 'Excluir' }))) return;
+    try { await del(A(`/plans/${p.id}`)); toast('Plano excluído'); refresh(); } catch (e) { toast(e.message, 'error'); }
+  };
+  // agenda a mudança dos assinantes (com aviso por e-mail e no sistema)
+  const migrate = (from = 'sem_plano') => {
+    const active = d.plans.filter((p) => p.active);
+    if (!active.length) return toast('Crie e ative um plano primeiro', 'error');
+    const fromSel = h('select', { class: 'input' }, h('option', { value: 'sem_plano', selected: from === 'sem_plano' }, `Assinantes sem plano (preço antigo) — ${d.legacy_subscribers}`),
+      d.plans.map((p) => h('option', { value: p.id, selected: from === p.id }, `Plano ${p.name} — ${p.subscribers} assinante(s)`)));
+    const toSel = h('select', { class: 'input' }, active.map((p) => h('option', { value: p.id }, `${p.name} — ${money2(p.price)}/mês`)));
+    const at = h('input', { class: 'input', type: 'date', min: minDate, value: minDate });
+    const body = h('div', { class: 'stack' },
+      h('label', { class: 'field' }, h('span', null, 'Quem muda'), fromSel),
+      h('label', { class: 'field' }, h('span', null, 'Para o plano'), toSel),
+      h('label', { class: 'field' }, h('span', null, 'A partir de'), at, h('small', { class: 'help' }, `No mínimo ${d.notice_days} dias a partir de hoje.`)),
+      h('div', { class: 'notice' }, icon('alert'), h('div', null, 'Cada clínica recebe na hora um e-mail ("Mudança de plano ou preço") e vê o aviso em Configurações → Assinatura. Na data, o valor novo é aplicado no Stripe ou no Mercado Pago e os recursos passam a ser os do plano. Até lá, a clínica pode escolher outro plano ou cancelar.')));
+    const go = h('button', { class: 'btn primary' }, 'Agendar e avisar');
+    const m = modal({ title: 'Mudar plano dos assinantes', body, actions: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Voltar'), go] });
+    go.onclick = async () => {
+      go.disabled = true;
+      try { const r = await post(A('/plans/migrate'), { from: fromSel.value === 'sem_plano' ? 'sem_plano' : Number(fromSel.value), to: Number(toSel.value), at: at.value }); toast(`${r.scheduled} clínica(s) avisada(s)`); m.close(); refresh(); }
+      catch (e) { toast(e.message, 'error'); go.disabled = false; }
+    };
+  };
+  const cancelPending = async (r) => {
+    if (!(await confirmDialog(`Cancelar a mudança para o plano ${planName(r.plan_id)} em ${fmtDay(r.at)}? As ${r.clinics} clínica(s) continuam como estão. Elas já receberam o e-mail de aviso.`, { danger: true, okLabel: 'Cancelar mudança' }))) return;
+    try { await post(A('/plans/cancel-migration'), { plan_id: r.plan_id }); toast('Mudança cancelada'); refresh(); } catch (e) { toast(e.message, 'error'); }
+  };
+  const featTxt = (p) => (p.features.length === Object.keys(F).length ? 'Todos os recursos' : p.features.length ? p.features.map((k) => F[k]).join(' · ') : 'Só o básico');
+  view.append(head('Planos', 'Planos da assinatura: preço mensal, limite de profissionais e recursos. As clínicas escolhem em Configurações → Assinatura. No teste grátis tudo fica liberado.',
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => migrate() }, icon('trending', 16), 'Mudar plano dos assinantes'), h('button', { class: 'btn primary', onclick: () => form() }, icon('plus', 16), 'Novo plano'))),
+  !d.plans.some((p) => p.active) ? h('div', { class: 'notice info' }, icon('clock'), 'Sem plano ativo, a assinatura continua como antes: um preço só (configurado em APIs e integrações) e todos os recursos liberados.') : null,
+  d.legacy_subscribers ? h('div', { class: 'notice' }, icon('alert'), h('div', null, `${d.legacy_subscribers} clínica(s) assinam no preço antigo, sem plano (todos os recursos liberados). Use "Mudar plano dos assinantes" para passá-las a um plano, com aviso de ${d.notice_days} dias.`)) : null,
+  d.pending.length ? card('Mudanças agendadas', table(['Para o plano', 'A partir de', 'Clínicas', ''], d.pending.map((r) => h('tr', null,
+    h('td', null, h('b', null, planName(r.plan_id))), h('td', { class: 'nowrap' }, fmtDay(r.at)), h('td', { class: 'right' }, r.clinics),
+    h('td', { class: 'actions' }, h('button', { class: 'btn sm ghost', onclick: () => cancelPending(r) }, 'Cancelar')))))) : null,
+  h('div', { style: { height: '16px' } }),
+  card('Planos', d.plans.length ? table(['Plano', 'Preço', 'Profissionais', 'Recursos', 'Assinantes', 'Situação', ''], d.plans.map((p) => h('tr', null,
+    h('td', null, h('b', null, p.name), p.highlight ? h('span', { style: { marginLeft: '6px' } }, pill('purple', 'Mais escolhido')) : null, p.description ? h('div', null, h('small', { class: 'muted' }, p.description)) : null),
+    h('td', { class: 'nowrap' }, `${money2(p.price)}/mês`), h('td', { class: 'right' }, p.max_pros ?? 'Sem limite'),
+    h('td', { style: { maxWidth: '320px', fontSize: '12.5px' } }, featTxt(p)), h('td', { class: 'right' }, p.subscribers),
+    h('td', null, p.active ? pill('green', 'Ativo') : pill('gray', 'Inativo')),
+    h('td', { class: 'actions' }, h('button', { class: 'btn sm', onclick: () => form(p) }, 'Editar'),
+      p.subscribers ? h('button', { class: 'btn sm ghost', onclick: () => migrate(p.id) }, 'Mudar assinantes') : h('button', { class: 'btn sm ghost', onclick: () => remove(p) }, 'Excluir')))))
+    : empty('Nenhum plano criado ainda.', h('button', { class: 'btn primary', onclick: () => form() }, 'Criar o primeiro plano'))));
+}
+
 async function cupons(view) {
   const d = await get(A('/coupons'));
   const monthsTxt = (m) => (m === 0 ? 'todas as mensalidades' : m === 1 ? '1ª mensalidade' : `${m} primeiras mensalidades`);

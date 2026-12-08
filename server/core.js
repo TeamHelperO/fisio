@@ -548,6 +548,21 @@ ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS onboarding_at timestamptz;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS activated_at timestamptz;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS wa_test_at timestamptz;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS onboarding_hidden_at timestamptz;
+-- planos da assinatura (criados no /admin): preço mensal, limite de profissionais e recursos liberados
+CREATE TABLE IF NOT EXISTS saas.plans (
+  id serial PRIMARY KEY,
+  name text NOT NULL, description text,
+  price numeric(10,2) NOT NULL CHECK (price > 0),
+  max_pros integer CHECK (max_pros IS NULL OR max_pros > 0),
+  features text NOT NULL DEFAULT '',
+  active boolean NOT NULL DEFAULT true, highlight boolean NOT NULL DEFAULT false, sort integer NOT NULL DEFAULT 0,
+  stripe_price_id text, stripe_price_cents integer,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- plano da clínica e mudança agendada (migração de quem já assina, com aviso)
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS plan_id integer REFERENCES saas.plans(id) ON DELETE SET NULL;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS plan_next_id integer REFERENCES saas.plans(id) ON DELETE SET NULL;
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS plan_next_at timestamptz;
 -- diagnóstico do recebimento: último aviso válido da Evolution e último com segredo errado
 ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_at timestamptz;
 ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_event text;
@@ -817,6 +832,10 @@ async function migrateTenant(t, clinic) {
   return { ...clinic, schema_version: TENANT_MIGRATIONS.length };
 }
 
+// verificação dos recursos do plano nas páginas públicas (definida por app.js com o módulo de planos)
+let featureGuard = null;
+function setFeatureGuard(fn) { featureGuard = fn; }
+
 // Executa fn dentro de uma transação no schema da clínica (isolamento por search_path)
 async function withClinic(clinic, fn, extra = {}) {
   await ensureCore();
@@ -826,7 +845,9 @@ async function withClinic(clinic, fn, extra = {}) {
     await t.unsafe("SELECT set_config('app.tz', $1, true)", [c.timezone || 'America/Sao_Paulo']);
     // páginas públicas (paciente): guarda a clínica na requisição para a resposta levar o idioma e a moeda dela
     const outer = als.getStore(); if (outer && outer.publicReq) outer.publicClinic = c;
-    return als.run({ ...extra, tx: t, clinic: c }, fn);
+    // página pública de um recurso que o plano da clínica não inclui (ex.: agendamento online); roda na mesma transação
+    const feats = outer && outer.publicReq && outer.features?.length && featureGuard ? outer.features : null;
+    return als.run({ ...extra, tx: t, clinic: c }, async () => { if (feats) await featureGuard(c, feats); return fn(); });
   });
 }
 
@@ -866,5 +887,5 @@ async function dropClinic(id) {
 
 module.exports = {
   sql, currentSql, q, tx, als, ctxStore, encrypt, decrypt, nowParts, TIMEZONES, WORLD_TIMEZONES, validTimezone, sealPlatform, openPlatform, signToken,
-  ensureCore, withClinic, getClinic, createClinic, dropClinic,
+  ensureCore, withClinic, getClinic, createClinic, dropClinic, setFeatureGuard,
 };

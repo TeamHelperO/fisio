@@ -70,6 +70,8 @@ module.exports = {
     choices: [['Price', 'preco'], ['A feature was missing', 'funcao'], ["I didn't have time to try it", 'tempo'], ['I use another system', 'outro_sistema'], ['Other reason', 'outro']] },
   jornada_recuperar_3: { subject: "There's still time to come back, {{nome}}", button: 'Back to Fision',
     body: 'Hi {{nome}},\n\nThis is our last reminder. The data for {{clinica}} is still stored on Fision, and you can come back whenever you like — just subscribe.\n\nIf you\'d like help getting started again, talk to us through "Support".' },
+  mudanca_plano: { subject: 'Your Fision subscription changes on {{data}}', button: 'See the plans',
+    body: 'Hi {{nome}},\n\nStarting {{data}}, the {{clinica}} subscription moves to the {{plano}} plan, at {{valor}} per month. The first charge after that date already uses the new amount.\n\nYou can pick another plan before then in Settings → Subscription and data. If you prefer not to continue, you can also cancel there, with no fee.\n\nAny questions? Click "Support" inside Fision and talk to us.' },
   assinatura_cancelada: { subject: 'Your subscription was cancelled', button: 'View my subscription',
     body: 'Hi {{nome}},\n\nThe Fision subscription for {{clinica}} was cancelled. Full access continues until {{acesso_ate}}; after that, your data stays available to view and export.\n\nIf you change your mind, just subscribe again — nothing is lost.' },
 };

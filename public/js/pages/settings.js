@@ -8,6 +8,7 @@ import { whatsappTab } from './whatsapp.js';
 import { affiliateTab } from './affiliate.js';
 import { phoneField } from '../phone.js';
 import { offerLabel } from './suggestions.js';
+import { featureForRoute, hasFeature, lockedCard } from './planlock.js';
 
 
 const refresh = () => dispatchEvent(new Event('fisio:refresh'));
@@ -21,6 +22,8 @@ export async function settingsPage(view, [tab], query) {
     h('nav', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/configuracoes/${k}`, class: k === tab ? 'on' : '' }, l))), body);
   const T = { perfil, usuarios, seguranca, lgpd, agendamento: agendamentoOnline, recebimentos: recebimentosTab, portal: portalSettingsTab, whatsapp: whatsappTab, assinatura, indique: affiliateTab, auditoria };
   if (!tabs.find((t) => t[0] === tab)) return body.append(h('div', { class: 'notice' }, icon('shield'), 'Acesso restrito ao administrador.'));
+  const lockF = featureForRoute(`configuracoes/${tab}`);
+  if (lockF && !hasFeature(lockF)) return body.append(lockedCard(lockF));
   await T[tab](body, query);
 }
 
@@ -166,9 +169,15 @@ async function assinatura(body, query) {
   }
   const a = info.access;
   const fmt = (d) => (d ? new Date(d).toLocaleDateString(LOCALE) : '—');
+  // planos (criados no /admin): a clínica escolhe um antes de assinar; quem já assina pode trocar
+  const plansOn = !!(info.plans?.length && isBR());
+  let chosen = plansOn ? (info.plan_next?.id || info.plan?.id || info.plans.find((p) => p.highlight)?.id || info.plans[0].id) : null;
+  const chosenPlan = () => (plansOn ? info.plans.find((p) => p.id === chosen) : null);
+  const basePrice = () => chosenPlan()?.price ?? info.mp_price;
+  const withPlan = () => (plansOn ? { plan_id: chosen } : {});
   const goTo = async (path, btn) => {
     btn.disabled = true;
-    try { const r = await post(path); location.href = r.url; } catch (e) { toast(e.message, 'error'); btn.disabled = false; }
+    try { const r = await post(path, path === '/billing/checkout' ? withPlan() : undefined); location.href = r.url; } catch (e) { toast(e.message, 'error'); btn.disabled = false; }
   };
   const subscribed = ['active', 'trialing', 'past_due'].includes(info.subscription_status);
   const provider = info.billing_provider;
@@ -188,16 +197,17 @@ async function assinatura(body, query) {
     const email = h('input', { class: 'input', type: 'email', value: state.user.email, autocomplete: 'email' });
     const go = h('button', { class: 'btn primary' }, 'Continuar para o Mercado Pago');
     const m = modal({ title: 'Assinar com Mercado Pago', body: h('div', { class: 'stack' },
-      info.mp_price ? h('p', { style: { margin: 0 } }, 'Assinatura mensal de ', h('b', null, money(info.mp_price)), ', cobrada automaticamente no cartão de crédito. Você pode cancelar quando quiser.') : null,
-      info.mp_price && info.coupon ? h('div', { class: 'notice ok' }, icon('check'), h('div', null, tr('Cupom {0}: {1}. ').replace('{0}', info.coupon.code).replace('{1}', offerLabel(info.coupon)),
-        tr('Com desconto: {0}.').replace('{0}', money(Math.max(0.01, Math.round(info.mp_price * (100 - info.coupon.percent)) / 100))))) : null,
+      chosenPlan() ? h('p', { style: { margin: 0 } }, 'Plano ', h('b', null, chosenPlan().name), ': assinatura mensal de ', h('b', null, money(basePrice())), ', cobrada automaticamente no cartão de crédito. Você pode cancelar quando quiser.')
+        : basePrice() ? h('p', { style: { margin: 0 } }, 'Assinatura mensal de ', h('b', null, money(basePrice())), ', cobrada automaticamente no cartão de crédito. Você pode cancelar quando quiser.') : null,
+      basePrice() && info.coupon ? h('div', { class: 'notice ok' }, icon('check'), h('div', null, tr('Cupom {0}: {1}. ').replace('{0}', info.coupon.code).replace('{1}', offerLabel(info.coupon)),
+        tr('Com desconto: {0}.').replace('{0}', money(Math.max(0.01, Math.round(basePrice() * (100 - info.coupon.percent)) / 100))))) : null,
       endsSoon ? h('div', { class: 'notice' }, icon('alert'), `Sua assinatura anterior já está paga até ${fmt(info.current_period_end)}. A nova assinatura começa a cobrar hoje.`) : null,
       h('label', { class: 'field' }, h('span', null, 'E-mail da sua conta do Mercado Pago'), email,
         h('small', { class: 'help' }, 'Precisa ser o mesmo e-mail com que você entra no Mercado Pago, senão o pagamento é recusado.'))),
     actions: [h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Voltar'), go] });
     go.onclick = async () => {
       go.disabled = true;
-      try { const r = await post('/billing/mp/checkout', { payer_email: email.value }); location.href = r.url; } catch (e) { toast(e.message, 'error'); go.disabled = false; }
+      try { const r = await post('/billing/mp/checkout', { payer_email: email.value, ...withPlan() }); location.href = r.url; } catch (e) { toast(e.message, 'error'); go.disabled = false; }
     };
   };
   const mpCancelBtn = h('button', { class: 'btn ghost' }, icon('x', 16), 'Cancelar assinatura');
@@ -216,10 +226,10 @@ async function assinatura(body, query) {
     if (c) {
       const rm = h('button', { class: 'btn sm ghost' }, icon('x', 14), 'Remover');
       rm.onclick = async () => { rm.disabled = true; try { info = await del('/billing/coupon'); drawCoupon(); } catch (e) { toast(e.message, 'error'); rm.disabled = false; } };
-      const price = info.mp_price ? Math.max(0.01, Math.round(info.mp_price * (100 - c.percent)) / 100) : null;
+      const price = basePrice() ? Math.max(0.01, Math.round(basePrice() * (100 - c.percent)) / 100) : null;
       parts.push(h('div', { class: 'notice ok' }, icon('check'), h('div', { class: 'grow' }, h('b', null, tr('Cupom {0} aplicado: ').replace('{0}', c.code)), offerLabel(c), '.',
-        price && isBR() ? [h('br'), tr(c.months === 0 ? 'No Mercado Pago, cada mensalidade sai por {0} (em vez de {1}).' : c.months === 1 ? 'No Mercado Pago, a primeira mensalidade sai por {0} (em vez de {1}).' : 'No Mercado Pago, as {2} primeiras mensalidades saem por {0} cada (em vez de {1}).')
-          .replace('{0}', money(price)).replace('{1}', money(info.mp_price)).replace('{2}', c.months)] : null), rm));
+        price && isBR() && info.providers?.mercadopago ? [h('br'), tr(c.months === 0 ? 'No Mercado Pago, cada mensalidade sai por {0} (em vez de {1}).' : c.months === 1 ? 'No Mercado Pago, a primeira mensalidade sai por {0} (em vez de {1}).' : 'No Mercado Pago, as {2} primeiras mensalidades saem por {0} cada (em vez de {1}).')
+          .replace('{0}', money(price)).replace('{1}', money(basePrice())).replace('{2}', c.months)] : null), rm));
     } else {
       const code = h('input', { class: 'input', placeholder: 'Código do cupom', maxlength: 30, autocomplete: 'off', style: { maxWidth: '220px', textTransform: 'uppercase' } });
       const ap = h('button', { class: 'btn' }, 'Aplicar cupom');
@@ -237,6 +247,44 @@ async function assinatura(body, query) {
     couponBox.replaceChildren(...parts);
   };
   drawCoupon();
+  const planBox = h('div', { class: 'plan-grid' });
+  const drawPlans = () => {
+    if (!plansOn) { planBox.replaceChildren(); return; }
+    planBox.replaceChildren(...info.plans.map((p) => {
+      const current = subscribed && info.plan?.id === p.id && !info.plan_next;
+      const sel = !subscribed && chosen === p.id;
+      let action = null;
+      if (!subscribed) action = h('button', { class: `btn ${sel ? 'primary' : ''}`, onclick: () => { chosen = p.id; drawPlans(); drawCoupon(); } }, sel ? [icon('check', 15), 'Escolhido'] : 'Escolher este plano');
+      else if (!current) {
+        action = h('button', { class: 'btn' }, 'Trocar para este plano');
+        action.onclick = async () => {
+          const ok = await confirmDialog(tr('Trocar para o plano {0}, por {1} por mês? Os recursos mudam na hora; o valor novo vale a partir da próxima cobrança.').replace('{0}', p.name).replace('{1}', money(p.price)), { title: 'Trocar de plano', okLabel: 'Trocar de plano' });
+          if (!ok) return;
+          action.disabled = true;
+          try { info = await post('/billing/plan', { plan_id: p.id }); toast('Plano alterado'); location.reload(); } catch (e) { toast(e.message, 'error'); action.disabled = false; }
+        };
+      }
+      const feats = Object.entries(info.features_all || {});
+      return h('div', { class: `plan-card ${sel || current ? 'on' : ''} ${p.highlight ? 'hl' : ''}` },
+        p.highlight ? h('span', { class: 'plan-tag' }, 'Mais escolhido') : null,
+        current ? h('span', { class: 'plan-tag cur' }, 'Seu plano') : null,
+        h('h3', null, p.name),
+        h('div', { class: 'plan-price' }, h('b', null, money(p.price)), h('span', null, ' /mês')),
+        p.description ? h('p', { class: 'muted' }, p.description) : null,
+        h('ul', null,
+          h('li', null, icon('check', 14), p.max_pros ? tr(p.max_pros === 1 ? '1 profissional' : 'Até {0} profissionais').replace('{0}', p.max_pros) : 'Profissionais sem limite'),
+          h('li', null, icon('check', 14), 'Agenda, prontuário, financeiro e recibos'),
+          feats.map(([k, label]) => h('li', { class: p.features.includes(k) ? '' : 'off' }, icon(p.features.includes(k) ? 'check' : 'x', 14), label))),
+        action);
+    }));
+  };
+  drawPlans();
+  const planNow = plansOn && subscribed ? (info.plan
+    ? h('p', { style: { margin: 0 } }, h('b', null, 'Plano: '), `${info.plan.name} — ${money(info.plan.price)}/mês`)
+    : h('p', { style: { margin: 0 } }, h('b', null, 'Plano: '), 'assinatura anterior aos planos (todos os recursos liberados)')) : null;
+  const planNext = plansOn && info.plan_next ? h('div', { class: 'notice' }, icon('clock'), h('div', null,
+    tr('A partir de {0}, sua assinatura passa para o plano {1}, por {2} por mês. Se preferir, escolha outro plano abaixo antes dessa data.')
+      .replace('{0}', fmt(info.plan_next.at)).replace('{1}', info.plan_next.name).replace('{2}', money(info.plan_next.price)))) : null;
   const portalBtn = h('button', { class: 'btn' }, icon('settings', 16), 'Gerenciar assinatura e pagamento');
   portalBtn.onclick = () => goTo('/billing/portal', portalBtn);
 
@@ -248,6 +296,8 @@ async function assinatura(body, query) {
       subscribed && provider === 'mercadopago' && info.subscription_status === 'past_due' ? h('div', { class: 'notice' }, icon('alert'), 'O Mercado Pago não conseguiu cobrar o cartão e vai tentar de novo. Para trocar o cartão, entre na sua conta do Mercado Pago → Assinaturas.') : null,
       a.mode === 'readonly' ? h('div', { class: 'notice' }, icon('alert'), 'Enquanto a assinatura não estiver ativa, os dados ficam disponíveis apenas para consulta e exportação.') : null,
       !info.billing_enabled ? h('div', { class: 'notice info' }, icon('clock'), 'A assinatura on-line ainda não foi liberada nesta instalação.') : null,
+      planNow, planNext,
+      plansOn ? h('div', null, h('h3', { class: 'plan-title' }, subscribed ? 'Planos' : 'Escolha o seu plano'), planBox) : null,
       couponBox,
       h('div', { class: 'row' },
         !subscribed && info.providers?.mercadopago && isBR() ? mpBtn : null,

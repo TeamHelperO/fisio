@@ -13,6 +13,7 @@ const config = require('./config');
 const metacapi = require('./metacapi');
 const affiliates = require('./affiliates');
 const coupons = require('./coupons');
+const { setFeatureGuard } = require('./core');
 
 const ON_VERCEL = !!process.env.VERCEL;
 const COOKIE_SECURE = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === '1' : ON_VERCEL;
@@ -160,12 +161,19 @@ function clinicInfo(c) {
     affiliate_program: affiliates.programOn(),
   };
 }
-// clinicInfo + cupom escolhido e convite da opinião (consulta o banco)
+// clinicInfo + cupom escolhido, convite da opinião e planos (consulta o banco)
 async function billingInfo(c) {
   let extra = { coupon: null, feedback_offer: null };
   try { extra = await coupons.clinicView(c); } catch (e) { console.error('Cupons:', e.message); }
-  return { ...clinicInfo(c), ...extra };
+  let pl = { plans: [], plan: null, plan_next: null };
+  try { pl = await plans.clinicView(c); } catch (e) { console.error('Planos:', e.message); }
+  const ent = await plans.entitlements(c).catch(() => ({ features: null, max_pros: null }));
+  return { ...clinicInfo(c), ...extra, ...pl, features: ent.features, max_pros: ent.max_pros };
 }
+
+// ====================== Planos ======================
+const plans = require('./plans')({ clinicAccess, stripe, mp, APP_URL });
+setFeatureGuard((clinic, keys) => plans.guard(clinic, keys, { publicReq: true }));
 
 // ====================== Auditoria ======================
 async function audit(ctx, action, entity, entityId, patientId, details) {
@@ -480,7 +488,9 @@ route('PUT', '/api/me/marketing', async (ctx) => {
 // Dados públicos do plano para a landing page (valores configurados no /admin)
 route('GET', '/api/public/plan', async () => {
   const usd = String(config.get('PRICE_USD') || '').replace(',', '.');
-  return { trial_days: trialDays(), price: mp.price() || null, price_usd: usd && Number(usd) > 0 ? Number(usd) : null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null, ga_measurement_id: config.get('GA_MEASUREMENT_ID') || null, gtm_container_id: config.get('GTM_CONTAINER_ID') || null };
+  const list = await plans.activeList();
+  return { trial_days: trialDays(), price: list.length ? Math.min(...list.map((p) => p.price)) : (mp.price() || null),
+    plans: list.map((p) => ({ id: p.id, name: p.name, description: p.description, price: p.price, max_pros: p.max_pros, features: p.features, highlight: p.highlight })), features_all: plans.FEATURES, price_usd: usd && Number(usd) > 0 ? Number(usd) : null, support_email: config.get('SUPPORT_EMAIL') || null, meta_pixel_id: config.get('META_PIXEL_ID') || null, ga_measurement_id: config.get('GA_MEASUREMENT_ID') || null, gtm_container_id: config.get('GTM_CONTAINER_ID') || null };
 }, { public: true });
 // Link de descadastro incluído nos e-mails de marketing (sem login; o token é uma assinatura do e-mail)
 route('GET', '/api/unsubscribe', async (ctx) => {
@@ -550,6 +560,7 @@ route('POST', '/api/users', async (ctx) => {
   const b = ctx.body; validatePassword(b.password);
   const email = emailField(b.email);
   if (!(await emailFree(email))) throw new HttpError(400, 'Este e-mail já é usado por outro usuário da Fision');
+  if (plans.PRO_ROLES.includes(oneOf(b.role, ROLES, 'Perfil', 'fisio'))) await plans.checkPros(ctx.clinic);
   const r = await q.run('INSERT INTO users(name,email,password_hash,role,crefito) VALUES (?,?,?,?,?)',
     reqStr(b.name, 'Nome', 120), email, hashPassword(b.password), oneOf(b.role, ROLES, 'Perfil', 'fisio'), str(b.crefito, 40));
   const id = Number(r.lastInsertRowid);
@@ -565,6 +576,8 @@ route('PUT', '/api/users/:id', async (ctx) => {
   const role = oneOf(b.role, ROLES, 'Perfil', u.role);
   const active = b.active === undefined ? u.active : (b.active ? 1 : 0);
   if (id === ctx.user.id && (role !== 'admin' || !active)) throw new HttpError(400, 'Você não pode remover seu próprio acesso de administrador');
+  // passa a contar como profissional (perfil clínico ativo): respeita o limite do plano
+  if (active && plans.PRO_ROLES.includes(role) && !(u.active && plans.PRO_ROLES.includes(u.role))) await plans.checkPros(ctx.clinic, { excludeUserId: id });
   const email = b.email !== undefined ? emailField(b.email) : u.email;
   if (email !== u.email && !(await emailFree(email, id))) throw new HttpError(400, 'Este e-mail já é usado por outro usuário da Fision');
   await q.run('UPDATE users SET name=?, email=?, role=?, crefito=?, active=? WHERE id=?',
@@ -1926,10 +1939,11 @@ route('POST', '/api/billing/checkout', async (ctx) => {
     customer = cus.id;
     await q.run('UPDATE saas.clinics SET stripe_customer_id=? WHERE id=?', customer, c.id);
   }
-  // clínicas fora do Brasil pagam o preço em dólar (outro price_ no Stripe)
+  // clínicas fora do Brasil pagam o preço em dólar (outro price_ no Stripe); no Brasil, o plano escolhido
   const foreign = (c.currency || 'BRL') !== 'BRL';
-  const price = foreign ? config.get('STRIPE_PRICE_ID_USD') : stripe.priceId();
-  if (!price) throw new HttpError(503, 'A assinatura em dólar ainda não foi configurada. Fale com o suporte da Fision.');
+  const plan = foreign ? null : await chosenPlan(ctx);
+  const price = foreign ? config.get('STRIPE_PRICE_ID_USD') : plan ? await plans.stripePrice(plan) : stripe.priceId();
+  if (!price) throw new HttpError(503, foreign ? 'A assinatura em dólar ainda não foi configurada. Fale com o suporte da Fision.' : 'A cobrança ainda não foi configurada na plataforma.');
   // cupom da Fision vira desconto do Stripe (o Stripe não aceita cupom aplicado e campo de código ao mesmo tempo)
   const cp = await coupons.forCheckout(c);
   const discount = cp ? { 'discounts[0][coupon]': await stripe.ensureCoupon(cp) } : { allow_promotion_codes: 'true' };
@@ -1937,13 +1951,36 @@ route('POST', '/api/billing/checkout', async (ctx) => {
     mode: 'subscription', customer, client_reference_id: String(c.id), locale: (c.lang || 'pt') === 'pt' ? 'pt-BR' : 'en',
     'line_items[0][price]': price, 'line_items[0][quantity]': '1',
     'subscription_data[metadata][clinic_id]': String(c.id), 'metadata[clinic_id]': String(c.id),
+    ...(plan ? { 'subscription_data[metadata][plan_id]': String(plan.id) } : {}),
     ...discount,
     success_url: `${APP_URL}/app#/configuracoes/assinatura?status=ok`,
     cancel_url: `${APP_URL}/app#/configuracoes/assinatura?status=cancelado`,
   });
-  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, cp ? { cupom: cp.code } : null);
+  if (plan) await q.run('UPDATE saas.clinics SET plan_id=?, plan_next_id=NULL, plan_next_at=NULL WHERE id=?', plan.id, c.id);
+  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, { ...(cp ? { cupom: cp.code } : {}), ...(plan ? { plano: plan.name } : {}) });
   await saveBrowserIds(ctx, c.id);
   return { url: session.url };
+}, { always: true });
+// plano escolhido na tela (obrigatório quando há planos cadastrados) e limite de profissionais
+async function chosenPlan(ctx) {
+  if (!(await plans.enabled())) return null;
+  const p = await plans.byId(ctx.body?.plan_id);
+  if (!p || !p.active) throw new HttpError(400, 'Escolha um plano');
+  if (p.max_pros) {
+    const n = Number((await q.get("SELECT COUNT(*)::int n FROM users WHERE active=1 AND role IN ('admin','fisio')")).n);
+    if (n > p.max_pros) throw new HttpError(400, `O plano ${p.name} permite até ${p.max_pros} profissional(is), e a clínica tem ${n} ativos. Escolha outro plano ou desative profissionais em Configurações → Usuários e acesso.`);
+  }
+  return p;
+}
+// troca de plano de quem já assina (Stripe ou Mercado Pago)
+route('POST', '/api/billing/plan', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  const c = ctx.clinic;
+  if (!['active', 'past_due'].includes(c.subscription_status)) throw new HttpError(400, 'A troca de plano é para quem já assina. Escolha o plano ao assinar.');
+  const before = c.plan_id ? await plans.byId(c.plan_id) : null;
+  const p = await plans.changePlan(c, ctx.body?.plan_id);
+  await audit(ctx, 'trocou_plano', 'clinic', c.id, null, { de: before?.name || 'sem plano', para: p.name, valor: p.price });
+  return billingInfo(await getClinic(c.id));
 }, { always: true });
 route('POST', '/api/billing/portal', async (ctx) => {
   requireRole(ctx.user, ['admin']);
@@ -2109,10 +2146,14 @@ route('POST', '/api/billing/mp/checkout', async (ctx) => {
   const email = String(ctx.body?.payer_email || ctx.user.email).trim().toLowerCase();
   if (!EMAIL_RE.test(email) || email.length > 200) throw new HttpError(400, 'Informe um e-mail válido');
   // com cupom: a assinatura nasce com o valor com desconto e volta ao preço cheio depois (coupons.onPaid)
+  const plan = await chosenPlan(ctx);
+  const full = plan ? plan.price : mp.price();
+  if (!full) throw new HttpError(503, 'O Mercado Pago ainda não foi configurado na plataforma.');
   const cp = await coupons.forCheckout(c);
-  const amount = cp ? coupons.discounted(mp.price(), cp.percent) : mp.price();
+  const amount = cp ? coupons.discounted(full, cp.percent) : full;
+  const label = plan ? `Fision — plano ${plan.name}` : 'Fision — assinatura mensal';
   const pre = await mp.request('POST', '/preapproval', {
-    reason: cp ? `Fision — assinatura mensal (cupom ${cp.code}: ${cp.percent}% ${coupons.monthsLabel(cp.months)})` : 'Fision — assinatura mensal',
+    reason: cp ? `${label} (cupom ${cp.code}: ${cp.percent}% ${coupons.monthsLabel(cp.months)})` : label,
     external_reference: String(c.id),
     payer_email: email,
     auto_recurring: { frequency: 1, frequency_type: 'months', transaction_amount: amount, currency_id: 'BRL' },
@@ -2121,7 +2162,8 @@ route('POST', '/api/billing/mp/checkout', async (ctx) => {
   });
   if (!pre.id || !pre.init_point) throw new HttpError(502, 'Resposta inesperada do Mercado Pago. Tente novamente.');
   await q.run('UPDATE saas.clinics SET mp_preapproval_id=?, mp_coupon_left=? WHERE id=?', pre.id, cp && cp.months > 0 ? cp.months : null, c.id);
-  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, { provedor: 'mercadopago', ...(cp ? { cupom: cp.code } : {}) });
+  if (plan) await q.run('UPDATE saas.clinics SET plan_id=?, plan_next_id=NULL, plan_next_at=NULL WHERE id=?', plan.id, c.id);
+  await audit(ctx, 'iniciou_assinatura', 'clinic', c.id, null, { provedor: 'mercadopago', ...(cp ? { cupom: cp.code } : {}), ...(plan ? { plano: plan.name } : {}) });
   await saveBrowserIds(ctx, c.id);
   return { url: pre.init_point };
 }, { always: true });
@@ -2832,7 +2874,7 @@ route('POST', '/api/mp/recebimentos/webhook/:clinicId', async (ctx) => {
 }, { public: true, webhook: true, raw: true });
 
 // ====================== WhatsApp (Evolution API): lembretes e confirmação ======================
-const whatsapp = require('./whatsapp')({ route, requireRole, audit, clinicAccess, APP_URL, sha, checkRate, failRate });
+const whatsapp = require('./whatsapp')({ route, requireRole, audit, clinicAccess, APP_URL, sha, checkRate, failRate, plans });
 // WhatsApp da Fision (número da plataforma): boas-vindas, agenda do dia, lembretes e campanhas com consentimento
 const onboarding = require('./onboarding')({ route, metacapi, APP_URL });
 const fisionWa = require('./platformWa')({ APP_URL, clinicAccess, sha, onboarding });
@@ -2849,7 +2891,7 @@ route('GET', '/api/cron/whatsapp', async (ctx) => {
 }, { public: true });
 
 // ====================== Área administrativa da plataforma ======================
-const adminArea = require('./admin')({ hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily: () => lifecycle.daily(), fisionWa, onboarding });
+const adminArea = require('./admin')({ hashPassword, checkPassword, validatePassword, sha, DUMMY_HASH, checkRate, failRate, clearRate, clinicAccess, unsubscribeUrl, COOKIE_SECURE, runDaily: () => lifecycle.daily(), fisionWa, onboarding, plans });
 
 // ====================== Tratamento das requisições ======================
 function clientIp(req) {
@@ -2874,8 +2916,9 @@ async function handler(req, res) {
       else ctx.body = await readBody(req);
     }
     let out;
+    const feats = plans.featuresForPath(url.pathname);
     if (opts.public) {
-      const store = { publicReq: true };
+      const store = { publicReq: true, features: feats };
       out = await als.run(store, () => m.route.handler(ctx));
       // páginas do paciente seguem o idioma e a moeda da clínica
       const pc = store.publicClinic;
@@ -2900,6 +2943,7 @@ async function handler(req, res) {
           ? 'O período de teste gratuito terminou. Assine a Fision para continuar registrando atendimentos — seus dados continuam disponíveis para consulta.'
           : 'A assinatura da clínica não está ativa. Regularize em Configurações → Assinatura — seus dados continuam disponíveis para consulta.');
       }
+      if (feats.length) await plans.guard(clinic, feats);
       out = await withClinic(clinic, async () => {
         const u = await q.get('SELECT id, name, email, role, crefito, active FROM users WHERE id=?', s.user_id);
         if (!u || !u.active) throw new HttpError(401, 'Sessão expirada. Faça login novamente.');
@@ -2949,6 +2993,7 @@ async function housekeeping() {
   await sql.unsafe("DELETE FROM saas.wa_platform_log WHERE created_at < now() - interval '400 days'");
   await adminArea.cleanup();
   await adminArea.continueCampaigns().catch((e) => console.error('Campanhas:', e.message));
+  await plans.applyDue().catch((e) => console.error('Planos:', e.message));
   return lifecycle.daily();
 }
 route('GET', '/api/cron/housekeeping', async (ctx) => {

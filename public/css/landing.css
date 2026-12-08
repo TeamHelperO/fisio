@@ -363,3 +363,16 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .lp2-agenda { flex-basis: auto; width: min(320px, 100%); }
 }
 @media (prefers-reduced-motion: reduce) { .tag.flash { animation: none; } }
+
+/* planos (criados no /admin): um cartão por plano */
+.plans-wrap { max-width: 1040px; margin: 0 auto; }
+.plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; align-items: stretch; }
+.plans-grid .plan { position: relative; display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px; box-shadow: 0 18px 44px rgba(12,65,55,.08); }
+.plans-grid .plan.hl { border-color: var(--brand); box-shadow: 0 26px 60px rgba(12,65,55,.16); }
+.plans-grid .plan h3 { margin: 0; font-size: 20px; }
+.plans-grid .plan .price { margin: 0; }
+.plans-grid .plan .plan-desc { margin: 0; opacity: .75; font-size: 14px; }
+.plans-grid .plan .checks { margin: 4px 0 8px; flex: 1; }
+.plans-grid .plan .checks li.off { opacity: .45; text-decoration: line-through; }
+.plans-grid .plan-tag { position: absolute; top: -12px; left: 22px; background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 99px; }
+.plans-note { text-align: center; margin-top: 16px; }
