@@ -74,13 +74,22 @@ module.exports = {
     catch { await call('POST', `/webhook/set/${enc(name)}`, { url: webhookUrl, enabled: true, webhook_by_events: false, events: EVENTS }).catch(() => {}); }
   },
   // (re)configura só o aviso (webhook) de uma instância já existente, sem mexer na conexão
+  // Se as duas tentativas falharem, o erro traz o motivo de cada uma (formato v2 e v1).
   async setWebhook(name, webhookUrl) {
-    try { await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }, { quiet: true }); }
-    catch { await call('POST', `/webhook/set/${enc(name)}`, { url: webhookUrl, enabled: true, webhook_by_events: false, events: EVENTS }); }
+    let first;
+    try { await call('POST', `/webhook/set/${enc(name)}`, { webhook: webhookBody(webhookUrl) }, { quiet: true }); return; } catch (e) { first = e; }
+    try { await call('POST', `/webhook/set/${enc(name)}`, { url: webhookUrl, enabled: true, webhook_by_events: false, events: EVENTS }, { quiet: true }); }
+    catch (e) {
+      const why = (x) => `${x.upstream || 'erro'}${x.detail ? ` ${String(x.detail).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)}` : ''}`;
+      console.error('Evolution POST /webhook/set', name, 'v2:', why(first), '| v1:', why(e));
+      if (first.upstream) { e.upstream = first.upstream; e.detail = `formato v2: ${why(first)}; formato v1: ${why(e)}`; }
+      throw e;
+    }
   },
-  // aviso (webhook) configurado hoje na Evolution: { enabled, url, events }
+  // aviso (webhook) configurado hoje na Evolution: { enabled, url, events }; null se o servidor não tem a rota de consulta
   async findWebhook(name) {
-    const r = await call('GET', `/webhook/find/${enc(name)}`, null, { quiet: true }).catch((e) => { if (e.upstream === 404) return null; throw e; });
+    const r = await call('GET', `/webhook/find/${enc(name)}`, null, { quiet: true }).catch((e) => { if (e.upstream === 404) return undefined; throw e; });
+    if (r === undefined) return null;
     const w = r?.webhook || r || {};
     return { enabled: w.enabled !== false && !!w.url, url: w.url || null, events: [].concat(w.events || []).map(String) };
   },

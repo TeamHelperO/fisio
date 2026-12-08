@@ -398,7 +398,7 @@ async function whatsapp(view) {
       const c = w.check;
       const problems = [];
       if (c?.error) problems.push(`Não foi possível consultar a Evolution: ${c.error}`);
-      else if (c) {
+      else if (c && !c.unsupported) {
         if (!c.found) problems.push('A Evolution não tem nenhum endereço de aviso configurado para este número.');
         else {
           if (!c.enabled) problems.push('O aviso está desligado na Evolution.');
@@ -411,6 +411,7 @@ async function whatsapp(view) {
         h('p', { style: { margin: 0 } }, 'As mensagens que chegam no número da Fision aparecem em ', h('a', { href: '#/suporte' }, 'Suporte → Conversas'), ' (só para administradores com acesso total).'),
         h('p', { style: { margin: 0 } }, h('b', null, 'Último aviso recebido do WhatsApp: '), w.last_hook_at ? `${fmtTs(w.last_hook_at)}${w.last_hook_event ? ` (${w.last_hook_event})` : ''}` : 'nenhum desde esta atualização'),
         problems.length ? h('div', { class: 'notice' }, icon('alert'), h('div', null, h('b', null, 'Encontramos um problema: '), problems.map((p) => h('div', null, p)), h('div', null, 'Clique em "Reconfigurar recebimento de mensagens". Não precisa ler o QR Code de novo.')))
+          : c?.unsupported ? h('div', { class: 'notice' }, icon('alert'), h('div', null, 'O servidor do WhatsApp não permite consultar o aviso daqui. Se as mensagens que chegam não aparecerem em Conversas, clique em "Reconfigurar recebimento de mensagens" e mande um teste para o número da Fision.'))
           : c && !c.error ? h('div', { class: 'notice ok' }, icon('check'), h('div', null, 'O aviso está configurado para este sistema. Se as mensagens não aparecerem, reconfigure mesmo assim e mande um teste.')) : null,
         h('div', null, fix));
     };

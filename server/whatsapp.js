@@ -307,7 +307,9 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
   });
 
   // ---------- avisos da Evolution (mensagens recebidas e situação da conexão) ----------
+  let platformHook = null; // "clínica 0" = WhatsApp da Fision (platformWa.js)
   route('POST', '/api/whatsapp/webhook/:clinicId/:secret', async (ctx) => {
+    if (ctx.params.clinicId === '0' && platformHook) return platformHook(ctx);
     const hookKey = `wahook|${ctx.ip}`; await checkRate(hookKey);
     const clinic = await getClinic(Number(ctx.params.clinicId) || 0);
     const a = clinic ? (await sql.unsafe('SELECT * FROM saas.clinic_whatsapp WHERE clinic_id=$1', [clinic.id]))[0] : null;
@@ -501,7 +503,7 @@ module.exports = function whatsapp({ route, requireRole, audit, clinicAccess, AP
     return { enviados: r.sent, falhas: r.failed, ...diag };
   });
 
-  return { sweep, welcome, sendToPatient };
+  return { sweep, welcome, sendToPatient, setPlatformHook: (fn) => { platformHook = fn; } };
 };
 module.exports.intent = intent;
 module.exports.waNumber = waNumber;

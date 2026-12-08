@@ -336,8 +336,10 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
   }
 
   // ---------- avisos da Evolution: conexão e respostas "SAIR" ----------
+  // O endereço usado hoje tem o formato do das clínicas (/api/whatsapp/webhook/0/<código>: o gateway na frente da Evolution
+  // só aceita esse formato). O whatsapp.js repassa o "clínica 0" para cá. O endereço antigo continua aceito.
   function registerWebhook({ route, checkRate, failRate }) {
-    route('POST', '/api/fision-wa/webhook/:secret', async (ctx) => {
+    const hook = async (ctx) => {
       const key = `pwahook|${ctx.ip}`; await checkRate(key);
       const a = await account();
       const given = sha(String(ctx.params.secret || ''));
@@ -379,7 +381,9 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
         }
       }
       return { received: true };
-    }, { public: true, webhook: true, raw: true });
+    };
+    route('POST', '/api/fision-wa/webhook/:secret', hook, { public: true, webhook: true, raw: true });
+    return hook;
   }
 
   // ---------- clínica: Configurações → Minha conta ----------
@@ -410,6 +414,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
     }
     throw e;
   }
+  const hookBase = () => `${APP_URL}/api/whatsapp/webhook/0/`;
   function registerAdmin({ adminRoute, log }) {
     const view = async () => {
       let a = await account();
@@ -434,7 +439,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
       if (a?.state === 'caiu' && a.instance) await evo.remove(a.instance).catch(() => {}); // sessão travada: começa do zero (novo QR Code)
       const secret = crypto.randomBytes(24).toString('base64url');
       const instance = a?.instance || `fisio-0-${crypto.randomBytes(4).toString('hex')}-plataforma`; // mesmo padrão de nome das instâncias das clínicas (fisio-<id>-<código>-<nome>)
-      try { await evo.createInstance(instance, `${APP_URL}/api/fision-wa/webhook/${secret}`); }
+      try { await evo.createInstance(instance, hookBase() + secret); }
       catch (e) { throw new HttpError(502, e.upstream ? `O servidor da Evolution recusou a criação da instância (código ${e.upstream}${e.detail ? `: ${e.detail}` : ''}).` : e.message); }
       await sql.unsafe(`INSERT INTO saas.platform_whatsapp(id, instance, hook_hash, state) VALUES (1,$1,$2,'connecting')
         ON CONFLICT (id) DO UPDATE SET instance=excluded.instance, hook_hash=excluded.hook_hash, state='connecting', phone=NULL, connected_at=NULL, updated_at=now()`, [instance, sha(secret)]);
@@ -488,13 +493,13 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
       return { ok: true };
     });
     // ---- Recebimento de mensagens: diagnóstico e conserto do aviso (webhook) sem ler o QR Code de novo ----
-    const hookBase = () => `${APP_URL}/api/fision-wa/webhook/`;
     adminRoute('GET', '/api/admin/whatsapp/webhook', async () => {
       const a = await account();
       const out = { last_hook_at: a?.last_hook_at || null, last_hook_event: a?.last_hook_event || null, last_bad_hook_at: a?.last_bad_hook_at || null, expected_host: new URL(APP_URL).host, check: null };
       if (!a?.instance || !evo.enabled()) return out;
       try {
         const w = await evo.findWebhook(a.instance);
+        if (!w) { out.check = { unsupported: true }; return out; } // o servidor não deixa consultar o aviso (rota inexistente)
         let host = null; try { host = w?.url ? new URL(w.url).host : null; } catch { host = null; }
         const evs = (w?.events || []).map((e) => e.toUpperCase().replace(/\./g, '_'));
         out.check = { found: !!w?.url, enabled: !!w?.enabled, host, right_address: !!w?.url && w.url.startsWith(hookBase()),

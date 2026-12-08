@@ -2880,7 +2880,7 @@ const whatsapp = require('./whatsapp')({ route, requireRole, audit, clinicAccess
 // WhatsApp da Fision (número da plataforma): boas-vindas, agenda do dia, lembretes e campanhas com consentimento
 const onboarding = require('./onboarding')({ route, metacapi, APP_URL });
 const fisionWa = require('./platformWa')({ APP_URL, clinicAccess, sha, onboarding });
-fisionWa.registerWebhook({ route, checkRate, failRate });
+whatsapp.setPlatformHook(fisionWa.registerWebhook({ route, checkRate, failRate }));
 fisionWa.registerClinic({ route, audit, normPhone: metacapi.normPhone });
 // lembretes de consulta: chamado a cada poucos minutos por um agendador externo (ou pelo servidor local)
 route('GET', '/api/cron/whatsapp', async (ctx) => {
