@@ -280,6 +280,7 @@ route('POST', '/api/signup', async (ctx) => {
       await createSession(ctx.res, clinic.id, uid, ctx.ip);
     });
     await saveBrowserIds(ctx, clinic.id);
+    await sendSignupEvents(ctx, clinic, { email, phone, name }).catch((e) => console.error('Meta: eventos do cadastro não enviados', clinic.id, e.message));
     if (b.ref) await affiliates.attach(clinic.id, b.ref).catch((e) => console.error('Afiliados: indicação não registrada', e.message));
   } catch (e) {
     await dropClinic(clinic.id).catch(() => {});
@@ -290,7 +291,7 @@ route('POST', '/api/signup', async (ctx) => {
   // WhatsApp da Fision: guarda o número (e se aceitou novidades por lá) e manda as boas-vindas
   if (owner) await fisionWa.onSignup(clinic, { id: owner.user_id, name }, phone, !!b.whatsapp_opt_in, trialDays());
   const sent = owner ? await sendVerification(clinic, { id: owner.user_id, name, email }) : false;
-  return { ok: true, verification_sent: sent, email };
+  return { ok: true, verification_sent: sent, email, meta_events: signupEventIds(clinic.id) };
 }, { public: true });
 
 route('POST', '/api/login', async (ctx) => {
@@ -2033,6 +2034,23 @@ route('POST', '/api/suggestions', async (ctx) => {
 }, { always: true });
 
 // ---- API de Conversões do Meta ----
+// Cadastro = início do teste: o servidor manda os dois eventos com e-mail, telefone, nome e o identificador da conta
+// (criptografados, como o Meta pede). O navegador manda os mesmos com o mesmo eventID e o Meta conta uma vez só.
+// Só vai quem aceitou os cookies de marketing (sem o cookie do pixel, nada é enviado).
+const signupEventIds = (clinicId) => ({ registration: `cadastro-${clinicId}`, trial: `teste-${clinicId}` });
+async function sendSignupEvents(ctx, clinic, { email, phone, name }) {
+  if (!metacapi.enabled()) return;
+  const b = metacapi.browserIds(parseCookies(ctx.req), ctx.req.headers, ctx.ip);
+  if (!b.fbp && !b.fbc) return;
+  const price = (await plans.entryPlan().catch(() => null))?.price || mp.price() || 0;
+  const ids = signupEventIds(clinic.id);
+  const base = { email, phone, fullName: name, clinicId: clinic.id, ...b, sourceUrl: `${APP_URL}/app` };
+  const out = await Promise.all([
+    metacapi.sendEvent({ ...base, name: 'CompleteRegistration', eventId: ids.registration, custom: { status: true, currency: 'BRL', value: price } }),
+    metacapi.sendEvent({ ...base, name: 'StartTrial', eventId: ids.trial, custom: { currency: 'BRL', value: price, predicted_ltv: Math.round(price * 12 * 100) / 100 } }),
+  ]);
+  out.forEach((r, i) => { if (!r.ok) console.error('Meta (API de Conversões):', i ? 'StartTrial' : 'CompleteRegistration', 'não enviado', clinic.id, r.error); });
+}
 // cookies do pixel e navegador de quem cria a conta ou vai pagar (para o Meta ligar o pagamento ao anúncio)
 async function saveBrowserIds(ctx, clinicId) {
   const b = metacapi.browserIds(parseCookies(ctx.req), ctx.req.headers, ctx.ip);
@@ -2053,7 +2071,7 @@ async function subscriptionPaid(clinicId, paymentId, amount, provider) {
   const c = await getClinic(clinicId);
   let phone = null;
   try { await withClinic(c, async () => { phone = (await q.get("SELECT value FROM settings WHERE key='phone'"))?.value || null; }); } catch { /* sem telefone */ }
-  const r = await metacapi.sendPurchase({ eventId: paymentId, value, email: c.owner_email, phone, fbp: c.meta_fbp, fbc: c.meta_fbc, ua: c.meta_ua, ip: c.meta_ip, sourceUrl: `${APP_URL}/app` });
+  const r = await metacapi.sendPurchase({ eventId: paymentId, value, email: c.owner_email, phone, clinicId: c.id, fbp: c.meta_fbp, fbc: c.meta_fbc, ua: c.meta_ua, ip: c.meta_ip, sourceUrl: `${APP_URL}/app` });
   if (!r.ok) console.error('Meta (API de Conversões): Purchase não enviado', paymentId, r.error);
   await currentSql().unsafe('UPDATE saas.subscription_payments SET capi_status=$2, capi_error=$3 WHERE payment_id=$1', [paymentId, r.ok ? 'enviado' : 'erro', r.ok ? null : r.error]);
 }

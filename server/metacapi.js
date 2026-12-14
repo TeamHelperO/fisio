@@ -41,11 +41,23 @@ function enabled() { return !!(process.env.META_CAPI_TOKEN && pixelId()); }
 // Evento de conversão pelo servidor (Purchase, ativação…). Nunca lança erro: devolve { ok, error }.
 // O event_id é o mesmo que o navegador manda como eventID, para o Meta contar uma vez só.
 const ACTIVATION_EVENT = 'AtivouConta'; // evento personalizado: conta com os primeiros passos feitos
-async function sendEvent({ name, eventId, email, phone, fbp, fbc, ua, ip, eventTime, sourceUrl, custom }) {
+// nome no formato do Meta: minúsculas, sem acentos, pontuação nem espaços
+function normName(v) {
+  const s = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+  return s || null;
+}
+// identificador da conta (o mesmo em todos os eventos da clínica): ajuda o Meta a ligar cadastro, ativação e pagamento
+const externalId = (clinicId) => (clinicId ? `fision-${clinicId}` : null);
+async function sendEvent({ name, eventId, email, phone, fullName, clinicId, fbp, fbc, ua, ip, eventTime, sourceUrl, custom }) {
   if (!enabled()) return { ok: false, error: 'não configurado' };
   const user = {};
   const em = normEmail(email); if (em) user.em = [sha256(em)];
   const ph = normPhone(phone); if (ph) user.ph = [sha256(ph)];
+  if (ph && ph.startsWith('55')) user.country = [sha256('br')];
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  const fn = normName(parts[0]); if (fn) user.fn = [sha256(fn)];
+  const ln = parts.length > 1 ? normName(parts[parts.length - 1]) : null; if (ln) user.ln = [sha256(ln)];
+  const xid = externalId(clinicId); if (xid) user.external_id = [sha256(xid)];
   if (fbp) user.fbp = fbp;
   if (fbc) user.fbc = fbc;
   if (ua) user.client_user_agent = ua;
@@ -80,4 +92,4 @@ function sendPurchase({ value, currency = 'BRL', ...rest }) {
     custom: { currency, value: Math.round(Number(value) * 100) / 100, content_name: 'assinatura-fision', content_type: 'product', content_ids: ['fision-mensal'] } });
 }
 
-module.exports = { enabled, sendPurchase, sendEvent, ACTIVATION_EVENT, browserIds, normEmail, normPhone };
+module.exports = { enabled, sendPurchase, sendEvent, ACTIVATION_EVENT, browserIds, normEmail, normPhone, normName, externalId };

@@ -160,7 +160,7 @@ function signupScreen() {
   f.phone.input.name = 'phone';
   const btn = h('button', { class: 'btn primary', type: 'submit' }, `Começar teste grátis de ${TRIAL_DAYS} dias`);
   // Funil do cadastro (GA4): aberto → iniciado (1ª interação) → erros por campo (sem os valores) → teste ativado
-  const track = (name, params = {}) => window.fisionPixel?.track(name, { content_name: 'cadastro', ...params });
+  const track = (name, params = {}, opts) => window.fisionPixel?.track(name, { content_name: 'cadastro', ...params }, opts);
   track('SignupView');
   let started = false;
   const start = () => { if (!started) { started = true; track('SignupStart'); } };
@@ -178,8 +178,10 @@ function signupScreen() {
       const once = `fision_trial_evt_${String(r.email || '').toLowerCase()}`;
       let sent = false; try { sent = !!localStorage.getItem(once); localStorage.setItem(once, '1'); } catch { /* navegação privada */ }
       if (!sent) {
-        track('CompleteRegistration', { status: true, currency: CURRENCY, value: 'plano' });
-        window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: 'plano', predicted_ltv: 'plano' });
+        // mesmo id dos eventos que o servidor manda (API de Conversões): o Meta conta uma vez só
+        const ev = r.meta_events || {};
+        track('CompleteRegistration', { status: true, currency: CURRENCY, value: 'plano' }, ev.registration ? { eventID: ev.registration } : undefined);
+        window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: 'plano', predicted_ltv: 'plano' }, ev.trial ? { eventID: ev.trial } : undefined);
       }
       toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) à Fision.'); location.hash = '#/configuracoes/perfil'; await boot();
     } catch (err) {

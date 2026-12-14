@@ -50,7 +50,7 @@ module.exports = function onboarding({ route, metacapi, APP_URL }) {
     if (!c) return;
     let phone = null;
     try { await withClinic(c, async () => { phone = (await q.get("SELECT value FROM settings WHERE key='phone'"))?.value || null; }); } catch { /* sem telefone */ }
-    const r = await metacapi.sendEvent({ name: metacapi.ACTIVATION_EVENT, eventId: eventId(c.id), email: c.owner_email, phone,
+    const r = await metacapi.sendEvent({ name: metacapi.ACTIVATION_EVENT, eventId: eventId(c.id), email: c.owner_email, phone, clinicId: c.id,
       fbp: c.meta_fbp, fbc: c.meta_fbc, ua: c.meta_ua, ip: c.meta_ip, sourceUrl: `${APP_URL}/app`, custom: { content_name: 'primeiros-passos' } });
     if (!r.ok) console.error('Meta (API de Conversões): ativação não enviada', c.id, r.error);
   }
