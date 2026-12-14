@@ -61,6 +61,8 @@ const clear = () => { cache = null; };
 const strip = (p) => { if (!p) return null; const { _row, ...rest } = p; return rest; };
 async function activeList() { return (await all()).filter((p) => p.active).map(strip); }
 async function byId(id) { return (await all()).find((p) => p.id === Number(id)) || null; }
+// o plano mais barato ativo (o "plano inicial"): { name, price } ou null sem planos ativos
+async function entryPlan() { const l = (await all()).filter((x) => x.active && x.price > 0).sort((x, y) => x.price - y.price); return l.length ? { name: l[0].name, price: l[0].price } : null; }
 async function enabled() { return (await all()).some((p) => p.active); }
 
 module.exports = function plans({ clinicAccess, stripe, mp, APP_URL }) {
@@ -262,6 +264,6 @@ module.exports = function plans({ clinicAccess, stripe, mp, APP_URL }) {
   }
 
   return { FEATURES, FEATURE_KEYS, PRO_ROLES, NOTICE_DAYS, featuresForPath, entitlements, has, guard, checkPros, stripePrice, changePlan, switchProvider,
-    schedule, applyDue, clinicView, activeList, byId, enabled, registerAdmin, clear };
+    schedule, applyDue, clinicView, activeList, entryPlan, byId, enabled, registerAdmin, clear };
 };
 module.exports.FEATURES = FEATURES;

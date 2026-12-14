@@ -2062,7 +2062,8 @@ async function subscriptionPaid(clinicId, paymentId, amount, provider) {
 // A clínica vê só os próprios números: datas de cadastro e se assinou, nunca o nome de quem indicou.
 async function affiliateView(clinicId) {
   const aff = await affiliates.byClinic(clinicId);
-  const base = { program: affiliates.programOn(), rate: affiliates.effectiveRate(aff), price: mp.price() || null };
+  const entry = await plans.entryPlan();
+  const base = { program: affiliates.programOn(), rate: affiliates.effectiveRate(aff), price: entry?.price || mp.price() || null, plan_name: entry?.name || null };
   if (!aff) return { ...base, joined: false };
   const st = (await affiliates.stats(clinicId))[clinicId];
   const refs = await currentSql().unsafe(`SELECT c.created_at, m.amount, m.status, m.created_at commission_at, m.paid_at

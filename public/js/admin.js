@@ -917,7 +917,7 @@ async function afiliados(view) {
     try { const r = await put(A('/affiliate-rate'), { rate: rateIn.value }); toast(r.rate ? `Taxa padrão: ${pct(r.rate)}` : 'Programa de afiliados desligado'); refresh(); } catch (e) { toast(e.message, 'error'); saveRate.disabled = false; }
   };
   const tot = d.commissions.reduce((a, m) => { if (m.status === 'pendente') a.p += m.amount; if (m.status === 'paga') a.g += m.amount; return a; }, { p: 0, g: 0 });
-  const ex = d.price && d.rate ? `Com a assinatura a ${money2(d.price)}, cada indicação que assinar rende ${money2((d.price * d.rate) / 100)} ao afiliado.` : '';
+  const ex = d.price && d.rate ? `${d.plan_name ? `No plano ${d.plan_name} (${money2(d.price)}), o mais barato` : `Com a assinatura a ${money2(d.price)}`}, cada indicação que assinar rende ${money2((d.price * d.rate) / 100)} ao afiliado.` : '';
 
   const editAff = (a) => {
     const own = h('input', { class: 'input', type: 'text', inputmode: 'decimal', value: a.rate === null ? '' : String(a.rate).replace('.', ','), placeholder: `Padrão (${pct(d.rate)})`, style: { width: '160px' } });

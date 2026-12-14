@@ -430,7 +430,8 @@ module.exports = function registerAdmin(deps) {
     const comm = await sql.unsafe(`SELECT m.*, c.name affiliate_name, a.pix_key FROM saas.affiliate_commissions m
       LEFT JOIN saas.clinics c ON c.id=m.affiliate_clinic_id LEFT JOIN saas.affiliates a ON a.clinic_id=m.affiliate_clinic_id ORDER BY m.created_at DESC LIMIT 1000`);
     return {
-      rate: affiliates.defaultRate(), price: mp.price() || null,
+      ...(await (async () => { const e = plans && (await plans.entryPlan()); return { price: e?.price || mp.price() || null, plan_name: e?.name || null }; })()),
+      rate: affiliates.defaultRate(),
       affiliates: list.map((a) => ({ clinic_id: a.clinic_id, clinic_name: a.clinic_name, owner_email: a.owner_email, code: a.code, link: `${APP_BASE()}/?ref=${a.code}`,
         active: a.active, rate: num(a.rate), effective_rate: affiliates.effectiveRate(a), pix_key: a.pix_key || '', created_at: a.created_at, ...st[a.clinic_id] })),
       commissions: comm.map((m) => ({ id: m.id, affiliate_clinic_id: m.affiliate_clinic_id, affiliate_name: m.affiliate_name, pix_key: m.pix_key || '', referred_name: m.referred_name,

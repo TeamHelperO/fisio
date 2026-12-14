@@ -15,7 +15,7 @@ export async function affiliateTab(body) {
   let d = await get('/affiliate');
   const render = () => {
     body.replaceChildren();
-    const perSale = d.price ? ` (${money((d.price * d.rate) / 100)} numa assinatura de ${money(d.price)})` : '';
+    const perSale = d.price ? (d.plan_name ? ` (${money((d.price * d.rate) / 100)} no plano ${d.plan_name}, de ${money(d.price)})` : ` (${money((d.price * d.rate) / 100)} numa assinatura de ${money(d.price)})`) : '';
     if (!d.joined) {
       if (!d.program) return body.append(h('div', { class: 'notice info' }, icon('shield'), h('div', null, 'O programa de indicação não está disponível no momento.')));
       const btn = h('button', { class: 'btn primary' }, icon('send', 16), 'Gerar meu link de convite');
