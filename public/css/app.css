@@ -96,6 +96,9 @@ small { color: var(--muted); }
 .content { padding: 28px 32px 60px; max-width: 1400px; width: 100%; margin: 0 auto; }
 /* a área principal recebe foco só para leitores de tela e para o link "Pular para o conteúdo": sem o contorno do navegador */
 .content:focus { outline: none; }
+/* admin: as tabelas usam a largura toda da tela (sem faixas vazias dos lados) */
+body.admin-mode .content { max-width: none; }
+@media (min-width: 901px) { body.admin-mode .content { padding-left: 24px; padding-right: 24px; } }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-head p { margin: 4px 0 0; color: var(--muted); }
 .crumb { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
