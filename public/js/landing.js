@@ -34,12 +34,107 @@
       var s = el.closest('section'); return s && s.id ? s.id : 'pagina';
     };
     // botões de teste grátis (com ou sem ?lang= no endereço). data-cta diz a posição: primeira_dobra, oferta, fim_da_pagina…
-    $$('a[href*="#/criar-conta"]').forEach(function (a) {
-      a.addEventListener('click', function () {
-        pixel('Lead', { content_name: lp, cta_local: where(a), cta_texto: a.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), currency: 'BRL', value: 'plano' });
-        pixel('LpCtaClick', { content_name: lp, cta_position: a.getAttribute('data-cta') || where(a) });
-      });
+    // Um ouvinte só para a página toda: vale também para os botões dos planos, montados depois de carregar.
+    var leadFor = function (a, perfil) {
+      var p = { content_name: lp, cta_local: where(a), cta_texto: a.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), currency: 'BRL', value: 'plano' };
+      if (perfil) { p.perfil = perfil; p.content_category = perfil; }
+      pixel('Lead', p);
+      pixel('LpCtaClick', { content_name: lp, cta_position: a.getAttribute('data-cta') || where(a) });
+    };
+    var askPerfil = document.body.getAttribute('data-perfil') === 'on'; // /comece: pergunta "O que você é?" antes do cadastro
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href*="#/criar-conta"]');
+      if (!a) return;
+      if (!askPerfil) { leadFor(a); return; }
+      e.preventDefault();
+      perfilDialog(a);
     });
+
+    // ---- "O que você é?" (/comece) ----
+    // Fisioterapeuta autônomo ou clínica com equipe seguem para o cadastro com o perfil escolhido (fica na conta e no
+    // painel admin). Estudante não cria conta de teste: não é cliente agora, e o Meta aprende a não trazer esse perfil.
+    var PERFIS = {
+      autonomo: { title: 'Fisioterapeuta autônomo', text: 'Sistema para 1 profissional organizar a agenda, os atendimentos, os prontuários e os recebimentos.' },
+      clinica: { title: 'Clínica ou consultório com equipe', text: 'Sistema para quem tem 2 ou mais profissionais ou recepção: agenda e gestão de toda a equipe em um lugar só.' },
+      estudante: { title: 'Sou estudante', text: 'Ainda estou na faculdade e quero conhecer.' },
+    };
+    var savePerfil = function (v) { try { localStorage.setItem('fision_perfil', JSON.stringify({ v: v, at: Date.now() })); } catch (err) { /* navegação privada */ } };
+    var withPerfil = function (href, v) {
+      var i = href.indexOf('#'); var base = i >= 0 ? href.slice(0, i) : href; var hash = i >= 0 ? href.slice(i) : '';
+      base = base.replace(/([?&])perfil=[^&]*&?/, '$1').replace(/[?&]$/, '');
+      return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'perfil=' + v + hash;
+    };
+    var node = function (tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    var svgIcon = function (path) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = path; return s; };
+    function perfilDialog(link) {
+      if (document.querySelector('.perfil-modal')) return;
+      var last = document.activeElement;
+      var wrap = node('div', 'perfil-modal'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'perfil-title');
+      var box = node('div', 'perfil-box');
+      var close = node('button', 'perfil-close'); close.type = 'button'; close.setAttribute('aria-label', 'Fechar'); close.appendChild(svgIcon('<path d="M18 6 6 18M6 6l12 12"/>'));
+      var logo = node('img', 'perfil-logo'); logo.src = '/img/fision-logo.svg'; logo.alt = 'fision.'; logo.width = 107; logo.height = 36;
+      var h = node('h2', null); h.id = 'perfil-title'; h.appendChild(document.createTextNode('O que ')); h.appendChild(node('em', null, 'você é?'));
+      var sub = node('p', 'perfil-sub', 'Assim mostramos a Fision do jeito certo para a sua rotina.');
+      var opts = node('div', 'perfil-opts'); opts.setAttribute('role', 'radiogroup'); opts.setAttribute('aria-labelledby', 'perfil-title');
+      var desc = node('p', 'perfil-desc'); desc.setAttribute('aria-live', 'polite');
+      var ok = node('button', 'btn btn-primary btn-lg btn-block perfil-ok', 'Confirmar'); ok.type = 'button'; ok.disabled = true;
+      var chosen = null; var buttons = {};
+      var pick = function (v) {
+        chosen = v;
+        Object.keys(buttons).forEach(function (k) { buttons[k].classList.toggle('on', k === v); buttons[k].setAttribute('aria-checked', k === v ? 'true' : 'false'); });
+        desc.textContent = PERFIS[v].text; desc.classList.add('show');
+        ok.disabled = false;
+      };
+      Object.keys(PERFIS).forEach(function (k) {
+        var b = node('button', 'perfil-opt' + (k === 'estudante' ? ' small' : '')); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+        b.appendChild(svgIcon('<path d="M20 6 9 17l-5-5"/>')); b.appendChild(node('span', null, PERFIS[k].title));
+        b.addEventListener('click', function () { pick(k); });
+        buttons[k] = b; opts.appendChild(b);
+      });
+      var body = node('div', 'perfil-body');
+      body.appendChild(logo); body.appendChild(h); body.appendChild(sub); body.appendChild(opts); body.appendChild(desc); body.appendChild(ok);
+      box.appendChild(close); box.appendChild(body); wrap.appendChild(box);
+      var done = function () { wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('perfil-open'); if (last && last.focus) last.focus(); };
+      var onKey = function (e) {
+        if (e.key === 'Escape') done();
+        if (e.key === 'Tab') { // foco preso na janela
+          var f = Array.prototype.slice.call(wrap.querySelectorAll('button:not([disabled]), a[href]'));
+          if (!f.length) return;
+          if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+        }
+      };
+      close.addEventListener('click', done);
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) done(); });
+      ok.addEventListener('click', function () {
+        if (!chosen) return;
+        savePerfil(chosen);
+        if (chosen === 'estudante') {
+          pixel('Estudante', { content_name: lp, perfil: 'estudante' });
+          body.replaceChildren();
+          var b2 = node('div', 'perfil-body perfil-student');
+          b2.appendChild(logo);
+          var h2 = node('h2', null); h2.id = 'perfil-title'; h2.appendChild(document.createTextNode('Que bom ter você ')); h2.appendChild(node('em', null, 'por aqui!'));
+          b2.appendChild(h2);
+          b2.appendChild(node('p', 'perfil-sub', 'A Fision é feita para quem já atende pacientes: agenda, prontuário, confirmação pelo WhatsApp e cobrança. O teste grátis faz mais sentido quando você começar a atender.'));
+          b2.appendChild(node('p', 'perfil-sub', 'Guarde esta página: quando tiver seus primeiros pacientes, volte aqui e comece seu teste em minutos.'));
+          var back = node('button', 'btn btn-primary btn-lg btn-block', 'Entendi'); back.type = 'button'; back.addEventListener('click', done);
+          var again = node('button', 'perfil-link', 'Já atendo pacientes'); again.type = 'button';
+          again.addEventListener('click', function () { done(); perfilDialog(link); });
+          b2.appendChild(back); b2.appendChild(again);
+          box.replaceChild(b2, body); back.focus();
+          return;
+        }
+        leadFor(link, chosen);
+        pixel('PerfilEscolhido', { content_name: lp, perfil: chosen });
+        location.href = withPerfil(link.getAttribute('href'), chosen);
+      });
+      document.addEventListener('keydown', onKey);
+      document.body.classList.add('perfil-open');
+      document.body.appendChild(wrap);
+      var pre = link.getAttribute('data-perfil'); // botão de um plano: já vem marcado (Solo → autônomo, com equipe → clínica)
+      if (pre && PERFIS[pre]) { pick(pre); ok.focus(); } else buttons.autonomo.focus();
+    }
     // seções que mostram o interesse (demonstração, oferta, dúvidas): uma vez por seção a cada carregamento
     var secs = $$('[data-section]');
     if (secs.length && 'IntersectionObserver' in window) {
@@ -181,7 +276,7 @@
           else Object.keys(feats).forEach(function (k) { ul.appendChild(el('li', pl.features.indexOf(k) >= 0 ? null : 'off', feats[k])); });
           c.appendChild(ul);
           var a = el('a', 'btn ' + (pl.highlight ? 'btn-primary' : 'btn-soft') + ' btn-block', 'Testar grátis por ' + days + ' dias');
-          a.href = href; a.setAttribute('data-cta', 'plano-' + pl.id);
+          a.href = href; a.setAttribute('data-cta', 'plano-' + pl.id); a.setAttribute('data-perfil', pl.max_pros === 1 ? 'autonomo' : 'clinica');
           c.appendChild(a);
           grid.appendChild(c);
         });

@@ -563,6 +563,8 @@ CREATE TABLE IF NOT EXISTS saas.plans (
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS plan_id integer REFERENCES saas.plans(id) ON DELETE SET NULL;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS plan_next_id integer REFERENCES saas.plans(id) ON DELETE SET NULL;
 ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS plan_next_at timestamptz;
+-- perfil escolhido no cadastro ("O que você é?"): autonomo | clinica
+ALTER TABLE saas.clinics ADD COLUMN IF NOT EXISTS perfil text;
 -- diagnóstico do recebimento: último aviso válido da Evolution e último com segredo errado
 ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_at timestamptz;
 ALTER TABLE saas.platform_whatsapp ADD COLUMN IF NOT EXISTS last_hook_event text;

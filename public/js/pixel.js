@@ -52,13 +52,16 @@
     Purchase: { fb: 'Purchase', ga: 'purchase', dl: 'purchase' },
     // conta ativada (3 dos primeiros passos): evento personalizado no Meta, para otimizar os anúncios por quem usa
     Activate: { fbCustom: 'AtivouConta', ga: 'ativou_conta', dl: 'ativou_conta' },
+    // "O que você é?" na /comece: perfil escolhido e estudante (que não cria conta; vira público para excluir nos anúncios)
+    PerfilEscolhido: { fb: null, ga: 'perfil_escolhido', dl: 'perfil_escolhido' },
+    Estudante: { fbCustom: 'Estudante', ga: 'perfil_estudante', dl: 'perfil_estudante' },
   };
   var MONEY = { generate_lead: 1, sign_up: 1, start_trial: 1, purchase: 1 };
 
   function gaSend(ev, p, opts) {
     if (!gaId || !window.gtag || !ev) return;
     var o = {};
-    ['content_name', 'cta_local', 'cta_texto', 'pergunta', 'section_id', 'cta_position', 'field', 'error_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) { if (p[k]) o[k] = p[k]; });
+    ['content_name', 'perfil', 'cta_local', 'cta_texto', 'pergunta', 'section_id', 'cta_position', 'field', 'error_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) { if (p[k]) o[k] = p[k]; });
     if (MONEY[ev]) { o.currency = p.currency || 'BRL'; o.value = p.value || 0; }
     if (ev === 'sign_up') o.method = 'email';
     if (ev === 'purchase') { o.transaction_id = (opts && opts.eventID) || ('assinatura-' + Date.now()); o.items = [{ item_id: 'fision-mensal', item_name: 'Assinatura Fision', price: p.value || 0, quantity: 1 }]; }

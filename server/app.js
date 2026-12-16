@@ -253,6 +253,7 @@ route('POST', '/api/signup', async (ctx) => {
   const email = emailField(b.email);
   const crefito = str(b.crefito, 40);
   const phone = str(b.phone, 30);
+  const perfil = PERFIS.includes(b.perfil) ? b.perfil : null; // "O que você é?": autônomo ou clínica com equipe
   if (!phone || !metacapi.normPhone(phone)) throw new HttpError(400, 'Informe o telefone com o código do país e o DDD (ex.: +55 (11) 98765-4321)');
   validatePassword(b.password);
   if (!b.accept_terms) throw new HttpError(400, 'É preciso aceitar os Termos de Uso e a Política de Privacidade');
@@ -276,11 +277,12 @@ route('POST', '/api/signup', async (ctx) => {
       await q.run('INSERT INTO saas.user_index(email, clinic_id, user_id) VALUES (?,?,?)', email, clinic.id, uid);
       await setMarketing(email, name, clinic.id, !!b.marketing_opt_in, 'cadastro');
       ctx.user = { id: uid, name };
-      await audit(ctx, 'criou_conta', 'clinic', clinic.id, null, { clinica: clinicName, teste_dias: trialDays() });
+      await audit(ctx, 'criou_conta', 'clinic', clinic.id, null, { clinica: clinicName, teste_dias: trialDays(), ...(perfil ? { perfil } : {}) });
       await createSession(ctx.res, clinic.id, uid, ctx.ip);
     });
+    if (perfil) await sql.unsafe('UPDATE saas.clinics SET perfil=$2 WHERE id=$1', [clinic.id, perfil]);
     await saveBrowserIds(ctx, clinic.id);
-    await sendSignupEvents(ctx, clinic, { email, phone, name }).catch((e) => console.error('Meta: eventos do cadastro não enviados', clinic.id, e.message));
+    await sendSignupEvents(ctx, clinic, { email, phone, name, perfil }).catch((e) => console.error('Meta: eventos do cadastro não enviados', clinic.id, e.message));
     if (b.ref) await affiliates.attach(clinic.id, b.ref).catch((e) => console.error('Afiliados: indicação não registrada', e.message));
   } catch (e) {
     await dropClinic(clinic.id).catch(() => {});
@@ -291,7 +293,7 @@ route('POST', '/api/signup', async (ctx) => {
   // WhatsApp da Fision: guarda o número (e se aceitou novidades por lá) e manda as boas-vindas
   if (owner) await fisionWa.onSignup(clinic, { id: owner.user_id, name }, phone, !!b.whatsapp_opt_in, trialDays());
   const sent = owner ? await sendVerification(clinic, { id: owner.user_id, name, email }) : false;
-  return { ok: true, verification_sent: sent, email, meta_events: signupEventIds(clinic.id) };
+  return { ok: true, verification_sent: sent, email, meta_events: { ...signupEventIds(clinic.id), value: await signupValue(perfil), perfil } };
 }, { public: true });
 
 route('POST', '/api/login', async (ctx) => {
@@ -2038,16 +2040,27 @@ route('POST', '/api/suggestions', async (ctx) => {
 // (criptografados, como o Meta pede). O navegador manda os mesmos com o mesmo eventID e o Meta conta uma vez só.
 // Só vai quem aceitou os cookies de marketing (sem o cookie do pixel, nada é enviado).
 const signupEventIds = (clinicId) => ({ registration: `cadastro-${clinicId}`, trial: `teste-${clinicId}` });
-async function sendSignupEvents(ctx, clinic, { email, phone, name }) {
+const PERFIS = ['autonomo', 'clinica'];
+// valor do cadastro para o Meta: o preço do plano que combina com o perfil (clínica com equipe vale mais),
+// para os anúncios buscarem quem tende a assinar o plano maior
+async function signupValue(perfil) {
+  const list = await plans.activeList().catch(() => []);
+  const cheapest = (l) => (l.length ? Math.min(...l.map((p) => p.price)) : null);
+  const team = list.filter((p) => p.max_pros === null || p.max_pros > 1);
+  const v = (perfil === 'clinica' ? cheapest(team) : null) || cheapest(list) || mp.price() || 0;
+  return Math.round(Number(v) * 100) / 100;
+}
+async function sendSignupEvents(ctx, clinic, { email, phone, name, perfil }) {
   if (!metacapi.enabled()) return;
   const b = metacapi.browserIds(parseCookies(ctx.req), ctx.req.headers, ctx.ip);
   if (!b.fbp && !b.fbc) return;
-  const price = (await plans.entryPlan().catch(() => null))?.price || mp.price() || 0;
+  const price = await signupValue(perfil);
+  const cat = perfil ? { content_category: perfil } : {};
   const ids = signupEventIds(clinic.id);
   const base = { email, phone, fullName: name, clinicId: clinic.id, ...b, sourceUrl: `${APP_URL}/app` };
   const out = await Promise.all([
-    metacapi.sendEvent({ ...base, name: 'CompleteRegistration', eventId: ids.registration, custom: { status: true, currency: 'BRL', value: price } }),
-    metacapi.sendEvent({ ...base, name: 'StartTrial', eventId: ids.trial, custom: { currency: 'BRL', value: price, predicted_ltv: Math.round(price * 12 * 100) / 100 } }),
+    metacapi.sendEvent({ ...base, name: 'CompleteRegistration', eventId: ids.registration, custom: { status: true, currency: 'BRL', value: price, ...cat } }),
+    metacapi.sendEvent({ ...base, name: 'StartTrial', eventId: ids.trial, custom: { currency: 'BRL', value: price, predicted_ltv: Math.round(price * 12 * 100) / 100, ...cat } }),
   ]);
   out.forEach((r, i) => { if (!r.ok) console.error('Meta (API de Conversões):', i ? 'StartTrial' : 'CompleteRegistration', 'não enviado', clinic.id, r.error); });
 }

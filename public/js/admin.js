@@ -228,8 +228,8 @@ async function dashboard(view) {
       kpi('Aceitam marketing', d.marketing_opt_in, 'phone', 'contatos com consentimento', 'blue')),
     h('div', { class: 'grid g2' },
       card('Novas clínicas — últimos 30 dias', h('div', { class: 'card-body' }, barChart(d.signups_30d.map((s) => ({ label: s.day.slice(8), value: s.n })), { height: 190 }))),
-      card('Cadastros recentes', d.recent.length ? table(['Clínica', 'Responsável', 'Criada', 'Situação'], d.recent.map((c) =>
-        h('tr', null, h('td', null, h('b', null, c.name)), h('td', null, c.owner_email), h('td', { class: 'nowrap' }, fmtDay(c.created_at)), h('td', null, accessPill(c.access, c)))))
+      card('Cadastros recentes', d.recent.length ? table(['Clínica', 'Responsável', 'Perfil', 'Criada', 'Situação'], d.recent.map((c) =>
+        h('tr', null, h('td', null, h('b', null, c.name)), h('td', null, c.owner_email), h('td', { class: 'nowrap' }, perfilPill(c.perfil)), h('td', { class: 'nowrap' }, fmtDay(c.created_at)), h('td', null, accessPill(c.access, c)))))
         : empty('Nenhuma clínica cadastrada ainda.'), h('a', { class: 'btn sm', href: '#/clinicas' }, 'Ver todas'))),
     activationCard(d.activation));
 }
@@ -248,7 +248,23 @@ function activationCard(a) {
       bar(`Ativaram (${a.min} passos ou mais)`, a.activated, 'good'),
       bar('Assinaram', a.paid, 'good'))
       : empty('Nenhum cadastro nos últimos 30 dias.'),
+    perfilTable(a.by_perfil),
     h('small', { class: 'help' }, 'Os passos são os do checklist "Primeiros passos" que aparece no início do sistema para o administrador da clínica. A conta conta como ativada ao concluir 3 passos; nessa hora o evento "AtivouConta" vai para o Pixel do Meta e o "ativou_conta" para o Google Analytics.'))));
+}
+
+// perfil escolhido no cadastro ("O que você é?" da /comece ou campo do cadastro)
+const PERFIL_LABEL = { autonomo: 'Autônomo', clinica: 'Clínica com equipe', sem: 'Não informado' };
+const perfilPill = (v) => (v ? pill(v === 'clinica' ? 'blue' : 'green', PERFIL_LABEL[v]) : h('small', { style: { color: 'var(--muted)' } }, '—'));
+
+// cadastros dos últimos 30 dias por perfil: quantos ativaram e quantos assinaram
+function perfilTable(bp) {
+  const keys = ['autonomo', 'clinica', 'sem'].filter((k) => bp?.[k]?.total);
+  if (!keys.length) return null;
+  const pc = (n, t) => (t ? `${n} (${Math.round((n / t) * 100)}%)` : '0');
+  return h('div', { style: { marginTop: '14px' } }, h('b', null, 'Por perfil'),
+    table(['Perfil', 'Cadastros', 'Ativaram', 'Assinaram'], keys.map((k) => h('tr', null,
+      h('td', null, perfilPill(k === 'sem' ? null : k), k === 'sem' ? h('span', null, ' Não informado') : null),
+      h('td', { class: 'right' }, bp[k].total), h('td', { class: 'right' }, pc(bp[k].activated, bp[k].total)), h('td', { class: 'right' }, pc(bp[k].paid, bp[k].total))))));
 }
 
 // ---------------- Clínicas ----------------
@@ -256,10 +272,12 @@ async function clinicas(view) {
   const list = await get(A('/clinics?stats=1'));
   const search = h('input', { class: 'input', placeholder: 'Buscar por nome ou e-mail', style: { maxWidth: '280px' } });
   const status = h('select', { class: 'input', style: { width: 'auto' } }, [['', 'Todas'], ['trial', 'Em teste'], ['subscription', 'Assinantes'], ['past_due', 'Pagamento atrasado'], ['readonly', 'Sem assinatura'], ['blocked', 'Suspensas']].map(([v, l]) => h('option', { value: v }, l)));
+  const perfil = h('select', { class: 'input', style: { width: 'auto' } }, [['', 'Todos os perfis'], ['autonomo', 'Autônomo'], ['clinica', 'Clínica com equipe'], ['sem', 'Perfil não informado']].map(([v, l]) => h('option', { value: v }, l)));
   const wrap = h('div');
   const match = (c) => {
     const t = search.value.trim().toLowerCase(); const s = status.value; const a = c.access;
     if (t && !`${c.name} ${c.owner_email}`.toLowerCase().includes(t)) return false;
+    if (perfil.value && (c.perfil || 'sem') !== perfil.value) return false;
     if (!s) return true;
     if (s === 'blocked') return a.mode === 'blocked';
     if (s === 'readonly') return a.mode === 'readonly';
@@ -267,8 +285,8 @@ async function clinicas(view) {
   };
   const render = () => {
     const rows = list.filter(match);
-    wrap.replaceChildren(rows.length ? table(['Clínica', 'Responsável', 'Situação', 'Teste até', 'Primeiros passos', 'Usuários', 'Pacientes', 'Atend. 30d', 'Último acesso', ''], rows.map((c) => h('tr', null,
-      h('td', null, h('b', null, c.name), h('div', null, h('small', null, `#${c.id} · desde ${fmtDay(c.created_at)}`))), h('td', null, c.owner_email), h('td', null, accessPill(c.access, c)),
+    wrap.replaceChildren(rows.length ? table(['Clínica', 'Responsável', 'Perfil', 'Situação', 'Teste até', 'Primeiros passos', 'Usuários', 'Pacientes', 'Atend. 30d', 'Último acesso', ''], rows.map((c) => h('tr', null,
+      h('td', null, h('b', null, c.name), h('div', null, h('small', null, `#${c.id} · desde ${fmtDay(c.created_at)}`))), h('td', null, c.owner_email), h('td', { class: 'nowrap' }, perfilPill(c.perfil)), h('td', null, accessPill(c.access, c)),
       h('td', { class: 'nowrap' }, fmtDay(c.trial_ends_at)),
       h('td', { class: 'nowrap', title: c.onboarding.length ? `Feito: ${c.onboarding.join(', ')}` : 'Nenhum passo feito' }, `${c.onboarding.length}/5`, c.activated_at ? h('span', { style: { marginLeft: '6px' } }, pill('green', 'ativou')) : null),
       h('td', { class: 'right' }, c.stats?.users ?? '—'), h('td', { class: 'right' }, c.stats?.patients ?? '—'),
@@ -279,12 +297,14 @@ async function clinicas(view) {
     const days = h('input', { class: 'input', type: 'number', min: 1, max: 365, value: 7, style: { width: '90px' } });
     const access = h('select', { class: 'input' }, [['', 'Automático (pela assinatura/teste)'], ['full', 'Liberar acesso total'], ['readonly', 'Somente leitura'], ['blocked', 'Suspender acesso']].map(([v, l]) => h('option', { value: v, selected: (c.manual_access || '') === v }, l)));
     const nameIn = h('input', { class: 'input', value: c.name, maxlength: 160 });
+    const perfilIn = h('select', { class: 'input' }, [['', 'Não informado'], ['autonomo', 'Fisioterapeuta autônomo'], ['clinica', 'Clínica com equipe']].map(([v, l]) => h('option', { value: v, selected: (c.perfil || '') === v }, l)));
     const phoneIn = phoneField({ value: c.stats?.phone || '' });
     const m = modal({ title: c.name, body: h('div', { class: 'stack' },
       h('div', { class: 'field' }, h('span', null, 'Dados da clínica'), h('div', { class: 'grid g2' },
-        h('label', { class: 'field' }, h('span', null, 'Nome'), nameIn), h('label', { class: 'field' }, h('span', null, 'Telefone'), phoneIn.el)),
+        h('label', { class: 'field' }, h('span', null, 'Nome'), nameIn), h('label', { class: 'field' }, h('span', null, 'Telefone'), phoneIn.el),
+        h('label', { class: 'field' }, h('span', null, 'Perfil'), perfilIn)),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => {
-          const body = { name: nameIn.value };
+          const body = { name: nameIn.value, perfil: perfilIn.value };
           if (phoneIn.value() || c.stats?.phone) {
             if (!phoneIn.valid()) { phoneIn.focus(); return toast('Confira o telefone: número incompleto para o país escolhido', 'error'); }
             body.phone = phoneIn.value();
@@ -315,9 +335,9 @@ async function clinicas(view) {
     };
     setTimeout(() => typed.focus(), 50);
   };
-  search.oninput = render; status.onchange = render;
+  search.oninput = render; status.onchange = render; perfil.onchange = render;
   view.append(head('Clínicas', `${list.length} clínica(s) cadastrada(s). Contagens agregadas apenas — sem acesso a dados de pacientes.`),
-    card('Lista de clínicas', wrap, h('div', { class: 'row' }, search, status)));
+    card('Lista de clínicas', wrap, h('div', { class: 'row' }, search, status, perfil)));
   render();
 }
 

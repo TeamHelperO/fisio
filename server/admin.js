@@ -348,6 +348,7 @@ module.exports = function registerAdmin(deps) {
     billing_provider: c.billing_provider || (c.stripe_subscription_id ? 'stripe' : null), manual_access: c.manual_access, access: clinicAccess(c),
     onboarding: c.onboarding_steps ? c.onboarding_steps.split(',').filter(Boolean) : [], activated_at: c.activated_at || null,
     plan_id: c.plan_id || null, plan_next_id: c.plan_next_id || null, plan_next_at: c.plan_next_at || null, currency: c.currency || 'BRL',
+    perfil: c.perfil || null,
   });
 
   adminRoute('GET', '/api/admin/clinics', async (ctx) => {
@@ -378,6 +379,13 @@ module.exports = function registerAdmin(deps) {
       await sql.unsafe('UPDATE saas.clinics SET manual_access=$2 WHERE id=$1', [id, v]);
       if (v === 'blocked') await sql.unsafe('DELETE FROM saas.sessions WHERE clinic_id=$1', [id]);
       changes.acesso_manual = v ?? 'automático';
+    }
+    // perfil ("O que você é?"): o admin pode corrigir quando a clínica escolheu errado ou não escolheu
+    if (b.perfil !== undefined) {
+      const v = b.perfil === '' || b.perfil === null ? null : b.perfil;
+      if (v !== null && !['autonomo', 'clinica'].includes(v)) throw new HttpError(400, 'Perfil inválido');
+      await sql.unsafe('UPDATE saas.clinics SET perfil=$2 WHERE id=$1', [id, v]);
+      changes.perfil = v ?? 'não informado';
     }
     // dados da conta: nome e telefone (o nome também aparece nos documentos e no portal da clínica)
     if (b.name !== undefined || b.phone !== undefined) {
@@ -488,14 +496,20 @@ module.exports = function registerAdmin(deps) {
     // funil de ativação dos cadastros dos últimos 30 dias (passos atualizados agora, no máximo 300 clínicas)
     const recentSignups = clinics.filter((c) => now - new Date(c.created_at).getTime() <= 30 * 86400e3)
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 300);
-    const activation = { total: recentSignups.length, steps: {}, activated: 0, paid: 0, labels: onboarding ? onboarding.LABELS : {}, order: onboarding ? onboarding.STEPS : [], min: onboarding ? onboarding.ACTIVATION : 0 };
+    // por perfil do cadastro ("O que você é?"): quantos ativaram e assinaram
+    const byPerfil = {};
+    const activation = { total: recentSignups.length, steps: {}, activated: 0, paid: 0, by_perfil: byPerfil, labels: onboarding ? onboarding.LABELS : {}, order: onboarding ? onboarding.STEPS : [], min: onboarding ? onboarding.ACTIVATION : 0 };
     for (const k of activation.order) activation.steps[k] = 0;
     for (const c of recentSignups) {
       let done = c.onboarding_steps ? c.onboarding_steps.split(',') : []; let act = c.activated_at;
       if (onboarding) { try { const p = await onboarding.refresh(c); done = onboarding.STEPS.filter((k) => p.done[k]); act = p.activated_at; } catch (e) { console.error('Primeiros passos', c.id, e.message); } }
       for (const k of done) if (k in activation.steps) activation.steps[k]++;
+      const paid = !!(c.last_payment_at || ['active', 'past_due'].includes(c.subscription_status));
       if (act) activation.activated++;
-      if (c.last_payment_at || ['active', 'past_due'].includes(c.subscription_status)) activation.paid++;
+      if (paid) activation.paid++;
+      const pk = c.perfil || 'sem';
+      const g = byPerfil[pk] || (byPerfil[pk] = { total: 0, activated: 0, paid: 0 });
+      g.total++; if (act) g.activated++; if (paid) g.paid++;
     }
     const signups = await sql.unsafe(`SELECT to_char(d, 'YYYY-MM-DD') AS day, COUNT(c.id) AS n
       FROM generate_series(current_date - 29, current_date, interval '1 day') d

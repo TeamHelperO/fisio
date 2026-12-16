@@ -138,6 +138,14 @@ try {
   const m = location.search.match(/[?&]ref=([a-z0-9]{6,12})(?:&|$)/i);
   if (m) localStorage.setItem('fision_ref', JSON.stringify({ code: m[1].toLowerCase(), at: Date.now() }));
 } catch { /* navegação privada */ }
+// perfil escolhido na /comece ("O que você é?") ou no endereço (/app?perfil=clinica): já vem marcado no cadastro
+try {
+  const m = location.search.match(/[?&]perfil=(autonomo|clinica)(?:&|$)/);
+  if (m) localStorage.setItem('fision_perfil', JSON.stringify({ v: m[1], at: Date.now() }));
+} catch { /* navegação privada */ }
+const chosenPerfil = () => {
+  try { const r = JSON.parse(localStorage.getItem('fision_perfil') || 'null'); return r && ['autonomo', 'clinica'].includes(r.v) && Date.now() - r.at < 30 * 864e5 ? r.v : ''; } catch { return ''; }
+};
 const inviteCode = () => {
   try { const r = JSON.parse(localStorage.getItem('fision_ref') || 'null'); return r && Date.now() - r.at < 90 * 864e5 ? r.code : undefined; } catch { return undefined; }
 };
@@ -156,8 +164,13 @@ function signupScreen() {
     terms: h('input', { type: 'checkbox', name: 'terms' }),
     marketing: h('input', { type: 'checkbox' }),
     whatsapp: h('input', { type: 'checkbox' }),
+    perfil: h('select', { class: 'input', name: 'perfil', required: true },
+      h('option', { value: '' }, 'Escolha uma opção'),
+      h('option', { value: 'autonomo' }, 'Fisioterapeuta autônomo (atendo sozinho)'),
+      h('option', { value: 'clinica' }, 'Clínica com equipe (2 ou mais pessoas)')),
   };
   f.phone.input.name = 'phone';
+  f.perfil.value = chosenPerfil();
   const btn = h('button', { class: 'btn primary', type: 'submit' }, `Começar teste grátis de ${TRIAL_DAYS} dias`);
   // Funil do cadastro (GA4): aberto → iniciado (1ª interação) → erros por campo (sem os valores) → teste ativado
   const track = (name, params = {}, opts) => window.fisionPixel?.track(name, { content_name: 'cadastro', ...params }, opts);
@@ -173,15 +186,18 @@ function signupScreen() {
     btn.disabled = true;
     try {
       let timezone; try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* sem fuso */ }
-      const r = await post('/signup', { clinic_name: f.clinic_name.value, name: f.name.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode(), lang: LANG, timezone });
+      const r = await post('/signup', { perfil: f.perfil.value || undefined, clinic_name: f.clinic_name.value, name: f.name.value, phone: f.phone.value(), email: f.email.value, password: f.password.value, accept_terms: true, marketing_opt_in: f.marketing.checked, whatsapp_opt_in: f.whatsapp.checked, ref: inviteCode(), lang: LANG, timezone });
       // conta criada = teste ativado. Uma vez por conta, mesmo que a tela seja recarregada (sem dados pessoais)
       const once = `fision_trial_evt_${String(r.email || '').toLowerCase()}`;
       let sent = false; try { sent = !!localStorage.getItem(once); localStorage.setItem(once, '1'); } catch { /* navegação privada */ }
       if (!sent) {
         // mesmo id dos eventos que o servidor manda (API de Conversões): o Meta conta uma vez só
         const ev = r.meta_events || {};
-        track('CompleteRegistration', { status: true, currency: CURRENCY, value: 'plano' }, ev.registration ? { eventID: ev.registration } : undefined);
-        window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: 'plano', predicted_ltv: 'plano' }, ev.trial ? { eventID: ev.trial } : undefined);
+        // valor = preço do plano que combina com o perfil (o mesmo que o servidor manda)
+        const val = ev.value > 0 ? ev.value : 'plano';
+        const cat = ev.perfil ? { content_category: ev.perfil, perfil: ev.perfil } : {};
+        track('CompleteRegistration', { status: true, currency: CURRENCY, value: val, ...cat }, ev.registration ? { eventID: ev.registration } : undefined);
+        window.fisionPixel?.track('StartTrial', { currency: CURRENCY, value: val, predicted_ltv: ev.value > 0 ? Math.round(ev.value * 1200) / 100 : 'plano', ...cat }, ev.trial ? { eventID: ev.trial } : undefined);
       }
       toast(r.verification_sent ? `Conta criada! Enviamos um link de confirmação para ${r.email}.` : 'Conta criada! Bem-vindo(a) à Fision.'); location.hash = '#/configuracoes/perfil'; await boot();
     } catch (err) {
@@ -198,6 +214,7 @@ function signupScreen() {
   } },
     h('div', null, h('h2', null, `Crie sua conta e comece seus ${TRIAL_DAYS} dias grátis`),
       h('p', null, LANG === 'pt' ? `Sem cartão. Depois, ${PRICE.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/mês se você decidir continuar.` : `${TRIAL_DAYS} dias grátis, sem cartão de crédito. Depois, assine para continuar registrando — seus dados ficam sempre disponíveis para consulta.`)),
+    LANG === 'pt' ? h('label', { class: 'field' }, h('span', null, 'Como você atende?'), f.perfil) : null,
     h('label', { class: 'field' }, h('span', null, 'Nome da clínica ou consultório'), f.clinic_name, h('small', { class: 'help' }, 'Aparece nos documentos e nas mensagens aos pacientes. Se atende sozinho, use o seu nome.')),
     h('label', { class: 'field' }, h('span', null, 'Seu nome completo'), f.name),
     h('label', { class: 'field' }, h('span', null, 'E-mail (será seu login)'), f.email),
