@@ -19,7 +19,7 @@ const PUBLIC_DIR = process.env.FISIO_PUBLIC_DIR ? path.resolve(process.env.FISIO
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname;
-    if (pathname.startsWith('/api/')) return await handler(req, res);
+    if (pathname.startsWith('/api/') || /^\/v\/[^/]+$/.test(pathname)) return await handler(req, res); // /v/<código>: arquivo de campanha (como na Vercel)
     // mesmo atalho da Vercel (vercel.json): /admin → admin.html
     return serveStatic(PUBLIC_DIR, req, res, pathname === '/admin' ? '/admin.html' : pathname === '/comece' ? '/comece.html' : pathname === '/en' || pathname === '/en/' ? '/en/index.html' : pathname === '/app' || pathname === '/app/' ? '/app.html' : /^\/agendar\/[^/]+$/.test(pathname) ? '/agendar.html' : /^\/assinar\/[^/]+$/.test(pathname) ? '/assinar.html' : /^\/pagar\/[^/]+$/.test(pathname) ? '/pagar.html' : /^\/paciente(\/[^/]+){0,2}$/.test(pathname) ? '/paciente.html' : pathname);
   } catch (e) {

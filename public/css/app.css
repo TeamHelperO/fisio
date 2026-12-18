@@ -125,6 +125,7 @@ body.admin-mode .content { max-width: none; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); padding: 8px 15px; border-radius: 10px; font-weight: 550; white-space: nowrap; transition: background .12s, border-color .12s, box-shadow .12s; }
 .btn[hidden] { display: none; }
+.field[hidden] { display: none; }
 .btn:hover { background: var(--surface-3); border-color: rgba(6,214,160,.55); }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 650; box-shadow: 0 4px 14px rgba(6,214,160,.30); }
 .btn.primary:hover { background: #2be3b2; border-color: #2be3b2; box-shadow: var(--glow); }

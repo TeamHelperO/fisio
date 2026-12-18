@@ -139,6 +139,11 @@ module.exports = {
     await call('DELETE', `/instance/logout/${enc(name)}`, null, { quiet: true }).catch(() => {});
     await call('DELETE', `/instance/delete/${enc(name)}`, null, { quiet: true }).catch(() => {});
   },
+  // envia vídeo, imagem ou documento (base64) com legenda. Depende da rota /message/sendMedia no servidor.
+  async sendMedia(name, number, { mediatype, mimetype, fileName, caption, media }, { timeoutMs = 60000 } = {}) {
+    const r = await call('POST', `/message/sendMedia/${enc(name)}`, { number, mediatype, mimetype, fileName, caption, media }, { timeoutMs, quiet: true });
+    return { jid: r.key?.remoteJid || null, id: r.key?.id || null };
+  },
   // envia texto; devolve o "jid" de destino informado pelo WhatsApp (usado para reconhecer a resposta)
   async sendText(name, number, text, { timeoutMs } = {}) {
     const r = await call('POST', `/message/sendText/${enc(name)}`, { number, text }, timeoutMs ? { timeoutMs } : {});

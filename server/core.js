@@ -505,6 +505,17 @@ CREATE TABLE IF NOT EXISTS saas.wa_campaigns (
   total integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 0, failed integer NOT NULL DEFAULT 0,
   created_by text, created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz
 );
+-- arquivos das campanhas do WhatsApp da Fision (vídeo, imagem ou PDF), guardados em partes de 1,4 MB
+CREATE TABLE IF NOT EXISTS saas.wa_media (
+  id serial PRIMARY KEY, token text NOT NULL UNIQUE, name text NOT NULL, mime text NOT NULL, size integer NOT NULL,
+  parts integer NOT NULL, ready boolean NOT NULL DEFAULT false, created_by text, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS saas.wa_media_parts (
+  media_id integer NOT NULL REFERENCES saas.wa_media(id) ON DELETE CASCADE, n integer NOT NULL, data text NOT NULL,
+  PRIMARY KEY (media_id, n)
+);
+ALTER TABLE saas.wa_campaigns ADD COLUMN IF NOT EXISTS media_id integer REFERENCES saas.wa_media(id) ON DELETE SET NULL;
+ALTER TABLE saas.wa_campaigns ADD COLUMN IF NOT EXISTS media_mode text;
 -- Equipe da plataforma: cargos com permissões (lista de áreas liberadas). admins.role_id NULL = administrador com acesso total
 CREATE TABLE IF NOT EXISTS saas.admin_roles (
   id serial PRIMARY KEY,

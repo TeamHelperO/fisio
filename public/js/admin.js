@@ -489,17 +489,63 @@ async function whatsapp(view) {
   const cName = h('input', { class: 'input', maxlength: 120, placeholder: 'Ex.: Novidade: chat de suporte' });
   const cAud = h('select', { class: 'input' }, Object.entries(d.audiences).map(([k, l]) => h('option', { value: k }, l)));
   const cText = h('textarea', { class: 'input', rows: 5, maxlength: 1500, placeholder: 'Oi, {nome}! …' });
+  // anexo (vídeo, imagem ou PDF): enviado em partes e guardado na Fision
+  const mediaList = await get(A('/whatsapp/media')).catch(() => []);
+  const mediaName = Object.fromEntries(mediaList.map((m) => [m.id, m.name]));
+  let att = null;
+  const attBox = h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', flexWrap: 'wrap' } });
+  const attMode = h('select', { class: 'input', style: { maxWidth: '520px' } },
+    h('option', { value: 'link' }, 'Como link para assistir (funciona com o servidor atual)'),
+    h('option', { value: 'arquivo' }, 'Como vídeo/arquivo dentro do WhatsApp (o servidor precisa liberar /message/sendMedia)'));
+  const attModeRow = h('label', { class: 'field', hidden: true }, h('span', null, 'Como enviar o anexo'), attMode,
+    h('small', { class: 'help' }, 'Como link, a mensagem termina com "▶️ Assista: <endereço>", que abre o vídeo numa página da Fision. Como arquivo, o vídeo chega direto na conversa.'));
+  const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+  const drawAtt = (progress) => {
+    attModeRow.hidden = !att;
+    if (progress != null) return attBox.replaceChildren(h('div', { class: 'progress', style: { flex: '1', minWidth: '200px' } }, h('div', { class: 'progress-fill', style: { width: `${progress}%` } })), h('small', null, `Enviando… ${progress}%`));
+    if (!att) return attBox.replaceChildren(attPick);
+    attBox.replaceChildren(icon('file', 16), h('b', null, att.name), h('small', { class: 'muted' }, kb(att.size)),
+      h('a', { href: `/v/${att.token}`, target: '_blank', rel: 'noopener', class: 'btn sm ghost' }, icon('eye', 14), 'Ver'),
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { att = null; drawAtt(); } }, 'Tirar anexo'));
+  };
+  const readPart = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1] || ''); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
+  const attPick = h('button', { class: 'btn', type: 'button' }, icon('download', 15), 'Anexar vídeo, imagem ou PDF');
+  attPick.onclick = () => {
+    const input = h('input', { type: 'file', accept: 'video/mp4,image/jpeg,image/png,application/pdf' });
+    input.onchange = async () => {
+      const f = input.files?.[0]; if (!f) return;
+      const mime = f.type || (/\.mp4$/i.test(f.name) ? 'video/mp4' : /\.pdf$/i.test(f.name) ? 'application/pdf' : '');
+      if (!['video/mp4', 'image/jpeg', 'image/png', 'application/pdf'].includes(mime)) return toast('Use um vídeo MP4, uma imagem JPG ou PNG, ou um PDF.', 'error');
+      if (f.size > 16 * 1024 * 1024) return toast('O arquivo pode ter até 16 MB (limite do WhatsApp para vídeos).', 'error');
+      try {
+        drawAtt(0);
+        const st = await post(A('/whatsapp/media'), { name: f.name, mime, size: f.size });
+        for (let n = 0; n < st.parts; n++) {
+          const data = await readPart(f.slice(n * st.part_size, Math.min(f.size, (n + 1) * st.part_size)));
+          let tries = 0;
+          for (;;) { try { await put(A(`/whatsapp/media/${st.id}/parts/${n}`), { data }); break; } catch (e) { if (++tries >= 3) throw e; } }
+          drawAtt(Math.round(((n + 1) / st.parts) * 100));
+        }
+        att = await post(A(`/whatsapp/media/${st.id}/finish`));
+        mediaName[att.id] = att.name;
+        toast('Arquivo anexado'); drawAtt();
+      } catch (e) { toast(e.message, 'error'); att = null; drawAtt(); }
+    };
+    input.click();
+  };
+  drawAtt();
   const cSave = h('button', { class: 'btn primary' }, 'Salvar campanha');
   cSave.onclick = async () => {
     cSave.disabled = true;
-    try { await post(A('/whatsapp/campaigns'), { name: cName.value, audience: cAud.value, text: cText.value }); toast('Campanha salva. Confira e envie na lista abaixo.'); refresh(); }
+    try { await post(A('/whatsapp/campaigns'), { name: cName.value, audience: cAud.value, text: cText.value, media_id: att?.id || null, media_mode: att ? attMode.value : null }); toast('Campanha salva. Confira e envie na lista abaixo.'); refresh(); }
     catch (e) { toast(e.message, 'error'); cSave.disabled = false; }
   };
   const ST = { rascunho: ['gray', 'Rascunho'], enviando: ['amber', 'Enviando'], pausada: ['blue', 'Pausada'], enviada: ['green', 'Enviada'] };
   const sendLoop = async (c) => {
     const pv = await get(A(`/whatsapp/campaigns/${c.id}/preview`));
     if (!pv.total) return toast('Ninguém neste público aceitou receber mensagens da Fision pelo WhatsApp.', 'error');
-    const ok = await confirmDialog(`Enviar "${c.name}" para ${pv.total} pessoa(s)? Exemplo da mensagem:\n\n${pv.sample}`, { okLabel: 'Enviar agora' });
+    const anexo = pv.media ? `\n\nAnexo: ${pv.media.name} (${pv.media.mode === 'arquivo' ? 'vai como arquivo dentro do WhatsApp' : 'vai como link'})` : '';
+    const ok = await confirmDialog(`Enviar "${c.name}" para ${pv.total} pessoa(s)? Exemplo da mensagem:\n\n${pv.sample}${anexo}`, { okLabel: 'Enviar agora' });
     if (!ok) return;
     const bar = h('div', { class: 'progress' }, h('div', { class: 'progress-fill', style: { width: '0%' } }));
     const label = h('p', null, 'Enviando… mantenha esta página aberta. Se fechar, o envio continua na próxima rotina automática.');
@@ -516,7 +562,8 @@ async function whatsapp(view) {
     if (!stopped) setTimeout(() => { m.close(); refresh(); }, 1200);
   };
   const campRows = d.campaigns.map((c) => h('tr', null,
-    h('td', null, h('b', null, c.name), h('div', null, h('small', { class: 'muted' }, c.text.slice(0, 90)))), h('td', null, d.audiences[c.audience] || c.audience),
+    h('td', null, h('b', null, c.name), h('div', null, h('small', { class: 'muted' }, c.text.slice(0, 90))),
+      c.media_id ? h('div', null, h('small', null, `📎 ${mediaName[c.media_id] || 'anexo'} · ${c.media_mode === 'arquivo' ? 'como arquivo' : 'como link'}`)) : null), h('td', null, d.audiences[c.audience] || c.audience),
     h('td', null, pill(...(ST[c.status] || ['gray', c.status]))), h('td', { class: 'right nowrap' }, c.total ? `${c.sent}/${c.total}${c.failed ? ` (${c.failed} falha)` : ''}` : '—'),
     h('td', { class: 'nowrap' }, fmtTs(c.finished_at || c.started_at || c.created_at)),
     h('td', { class: 'actions nowrap' },
@@ -527,6 +574,8 @@ async function whatsapp(view) {
     h('div', { class: 'notice info' }, icon('shield'), h('div', null, 'Só vão para quem aceitou receber novidades da Fision pelo WhatsApp (no cadastro ou em Minha conta). Toda mensagem termina com "responda SAIR", e quem responde sai na hora.')),
     h('div', { class: 'grid g2' }, h('label', { class: 'field' }, h('span', null, 'Nome da campanha (só para você)'), cName), h('label', { class: 'field' }, h('span', null, 'Para quem'), cAud)),
     h('label', { class: 'field' }, h('span', null, 'Mensagem'), cText, vars(['nome', 'clinica', 'link'])),
+    h('div', { class: 'field' }, h('span', null, 'Anexo (opcional)'), attBox, h('small', { class: 'help' }, 'Vídeo MP4 (até 16 MB), imagem JPG/PNG ou PDF (até 3 MB). A mensagem acima vira a legenda.')),
+    attModeRow,
     h('div', null, cSave),
     d.campaigns.length ? table(['Campanha', 'Público', 'Situação', 'Enviadas', 'Data', ''], campRows) : empty('Nenhuma campanha ainda.'))));
 

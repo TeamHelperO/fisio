@@ -12,9 +12,11 @@ const { sql, q, currentSql, withClinic, getClinic } = require('./core');
 const { HttpError } = require('./http');
 const evo = require('./evolution');
 const coupons = require('./coupons');
+const waMedia = require('./waMedia');
 
 const DAY = 86400e3;
 const MAX_TEXT = 1500;
+const MEDIA_BLOCKED = 'O servidor do WhatsApp não liberou o envio de arquivos (rota /message/sendMedia da Evolution). A campanha foi pausada sem enviar para ninguém. Troque para "Como link" ou libere essa rota no servidor e continue.';
 const OPTOUT = '\n\n_Para não receber mais mensagens como esta, responda SAIR._';
 const DEFAULTS = {
   welcome: { on: true, text: 'Olá, {nome}! 👋 Seja muito bem-vindo(a) à Fision!\n\nA conta da {clinica} está pronta e você tem {dias} dias de teste grátis.\n\nPrecisa de ajuda para começar? Responda esta mensagem ou clique em "Suporte" dentro do sistema: tiramos suas dúvidas e podemos fazer a implantação junto com você.\n\nAcesse: {link}' },
@@ -117,14 +119,22 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
   }
 
   // envio registrado: a "ref" garante que a mesma mensagem nunca sai duas vezes
-  async function deliver(a, { ref, kind, clinicId = null, userId = null, phone, text, timeoutMs }) {
+  async function deliver(a, { ref, kind, clinicId = null, userId = null, phone, text, timeoutMs, media = null }) {
     const number = waNumber(phone);
     if (!number) return { skipped: 'sem número' };
     const claim = await db().unsafe(`INSERT INTO saas.wa_platform_log(ref, kind, clinic_id, user_id, phone, status) VALUES ($1,$2,$3,$4,$5,'enviando')
       ON CONFLICT (ref) DO NOTHING RETURNING id`, [ref, kind, clinicId, userId, number]);
     if (!claim.length) return { skipped: 'já enviado' };
     try {
-      const r = await evo.sendText(a.instance, number, text.slice(0, 4000), { timeoutMs });
+      let r;
+      if (media) {
+        // arquivo pela Evolution: se o servidor não tem a rota de mídia, libera o destinatário para tentar de novo e avisa
+        try { r = await evo.sendMedia(a.instance, number, { ...media, caption: text.slice(0, 4000) }); }
+        catch (e) {
+          if (e.upstream === 404) { await db().unsafe('DELETE FROM saas.wa_platform_log WHERE id=$1', [claim[0].id]); throw Object.assign(new Error(MEDIA_BLOCKED), { mediaBlocked: true }); }
+          throw e;
+        }
+      } else r = await evo.sendText(a.instance, number, text.slice(0, 4000), { timeoutMs });
       await db().unsafe("UPDATE saas.wa_platform_log SET status='enviado' WHERE id=$1", [claim[0].id]);
       if (r.jid && userId) await db().unsafe('UPDATE saas.user_whatsapp SET jid=$3 WHERE clinic_id=$1 AND user_id=$2', [clinicId, userId, r.jid]).catch(() => {});
       // fica no histórico da conversa (aparece em /admin → Suporte → Conversas se a pessoa responder)
@@ -132,6 +142,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
         .catch((e) => console.error('WhatsApp da Fision: mensagem automática não registrada na conversa', e.message));
       return { sent: true };
     } catch (e) {
+      if (e.mediaBlocked) throw e;
       await db().unsafe("UPDATE saas.wa_platform_log SET status='falhou', error=$2 WHERE id=$1", [claim[0].id, String(e.message).slice(0, 300)]);
       return { failed: true, error: e.message };
     }
@@ -293,7 +304,9 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
     // campanhas iniciadas no /admin que ainda não terminaram
     for (const cp of await sql.unsafe("SELECT * FROM saas.wa_campaigns WHERE status='enviando' ORDER BY id")) {
       if (late()) return out;
-      const r = await sendCampaign(a, cp, { deadlineMs: deadlineMs - (Date.now() - start) });
+      let r;
+      try { r = await sendCampaign(a, cp, { deadlineMs: deadlineMs - (Date.now() - start) }); }
+      catch (e) { console.error('WhatsApp da Fision: campanha pausada', cp.id, e.message); continue; } // ex.: servidor sem envio de arquivos
       out.campanhas += r.sent; out.falhas += r.failed;
     }
     return out;
@@ -315,15 +328,33 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
     }
     return out;
   }
+  // anexo da campanha: como link (/v/<código>) no fim do texto, ou o próprio arquivo pela Evolution
+  async function campaignMedia(cp) {
+    if (!cp.media_id) return { link: '', file: null };
+    const m = await waMedia.byId(cp.media_id);
+    if (!m || !m.ready) return { link: '', file: null };
+    const kind = waMedia.TYPES[m.mime] || 'document';
+    if (cp.media_mode === 'arquivo') return { link: '', file: { mediatype: kind, mimetype: m.mime, fileName: m.name, media: await waMedia.base64Of(m.id) } };
+    const label = kind === 'video' ? '▶️ Assista' : kind === 'image' ? '🖼️ Veja a imagem' : '📄 Abra o arquivo';
+    return { link: `\n\n${label}: ${APP_URL}/v/${m.token}`, file: null };
+  }
   async function sendCampaign(a, cp, { deadlineMs = 20000 } = {}) {
     const start = Date.now(); let sent = 0; let failed = 0;
     const list = await audience(cp.audience);
+    const att = await campaignMedia(cp);
     for (const r of list) {
       if (Date.now() - start > deadlineMs) break;
       const ref = `camp:${cp.id}:${r.phone_key}`;
       if ((await db().unsafe('SELECT 1 FROM saas.wa_platform_log WHERE ref=$1', [ref]))[0]) continue;
-      const text = fill(cp.text, { nome: String(r.name || '').split(' ')[0], clinica: r.clinic_name, link: `${APP_URL}/app` }) + OPTOUT;
-      const res = await deliver(a, { ref, kind: `campanha:${cp.id}`, clinicId: r.clinic_id, userId: r.user_id, phone: r.phone, text });
+      const text = fill(cp.text, { nome: String(r.name || '').split(' ')[0], clinica: r.clinic_name, link: `${APP_URL}/app` }) + att.link + OPTOUT;
+      let res;
+      try { res = await deliver(a, { ref, kind: `campanha:${cp.id}`, clinicId: r.clinic_id, userId: r.user_id, phone: r.phone, text, media: att.file }); }
+      catch (e) {
+        if (!e.mediaBlocked) throw e;
+        // o servidor não envia arquivos: pausa a campanha (ninguém fica marcado como enviado) e explica
+        await db().unsafe("UPDATE saas.wa_campaigns SET status='pausada' WHERE id=$1", [cp.id]);
+        throw new HttpError(400, e.message);
+      }
       if (res.sent) sent++; if (res.failed) failed++;
       if (res.sent || res.failed) await sleep(gap());
     }
@@ -416,6 +447,7 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
   }
   const hookBase = () => `${APP_URL}/api/whatsapp/webhook/0/`;
   function registerAdmin({ adminRoute, log }) {
+    waMedia.registerAdmin(adminRoute, log); // arquivos das campanhas (vídeo, imagem ou PDF)
     const view = async () => {
       let a = await account();
       // situação real na Evolution (a conexão pode cair sem aviso; o banco guardava o último estado conhecido)
@@ -608,11 +640,18 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
       if (!text) throw new HttpError(400, 'Escreva a mensagem');
       if (text.length > MAX_TEXT) throw new HttpError(400, `A mensagem pode ter até ${MAX_TEXT} caracteres`);
       if (!AUDIENCES[b.audience]) throw new HttpError(400, 'Escolha para quem enviar');
-      return { name, text, audience: b.audience };
+      const mediaId = b.media_id ? Number(b.media_id) : null;
+      const mode = mediaId ? (b.media_mode === 'arquivo' ? 'arquivo' : 'link') : null;
+      return { name, text, audience: b.audience, mediaId, mode };
+    };
+    const checkMedia = async (v) => {
+      if (!v.mediaId) return;
+      const m = await waMedia.byId(v.mediaId);
+      if (!m || !m.ready) throw new HttpError(400, 'O arquivo anexado não foi encontrado. Envie de novo.');
     };
     adminRoute('POST', '/api/admin/whatsapp/campaigns', async (ctx) => {
-      const v = camp(ctx.body);
-      const [c] = await sql.unsafe('INSERT INTO saas.wa_campaigns(name, text, audience, created_by) VALUES ($1,$2,$3,$4) RETURNING *', [v.name, v.text, v.audience, ctx.admin.name]);
+      const v = camp(ctx.body); await checkMedia(v);
+      const [c] = await sql.unsafe('INSERT INTO saas.wa_campaigns(name, text, audience, created_by, media_id, media_mode) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [v.name, v.text, v.audience, ctx.admin.name, v.mediaId, v.mode]);
       await log(ctx, 'criou_campanha_whatsapp', c.name);
       return c;
     });
@@ -624,8 +663,8 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
     adminRoute('PUT', '/api/admin/whatsapp/campaigns/:id', async (ctx) => {
       const c = await draft(ctx.params.id);
       if (c.status !== 'rascunho') throw new HttpError(400, 'Só dá para editar campanhas que ainda não foram enviadas');
-      const v = camp(ctx.body);
-      await sql.unsafe('UPDATE saas.wa_campaigns SET name=$2, text=$3, audience=$4 WHERE id=$1', [c.id, v.name, v.text, v.audience]);
+      const v = camp(ctx.body); await checkMedia(v);
+      await sql.unsafe('UPDATE saas.wa_campaigns SET name=$2, text=$3, audience=$4, media_id=$5, media_mode=$6 WHERE id=$1', [c.id, v.name, v.text, v.audience, v.mediaId, v.mode]);
       return { ok: true };
     });
     adminRoute('DELETE', '/api/admin/whatsapp/campaigns/:id', async (ctx) => {
@@ -638,7 +677,10 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
     adminRoute('GET', '/api/admin/whatsapp/campaigns/:id/preview', async (ctx) => {
       const c = await draft(ctx.params.id);
       const list = await audience(c.audience);
-      return { total: list.length, sample: list[0] ? fill(c.text, { nome: String(list[0].name || '').split(' ')[0], clinica: list[0].clinic_name, link: `${APP_URL}/app` }) + OPTOUT : null };
+      const att = c.media_mode === 'arquivo' ? { link: '' } : await campaignMedia({ ...c, media_mode: 'link' });
+      const m = c.media_id ? await waMedia.byId(c.media_id) : null;
+      return { total: list.length, media: m ? { name: m.name, mode: c.media_mode } : null,
+        sample: list[0] ? fill(c.text, { nome: String(list[0].name || '').split(' ')[0], clinica: list[0].clinic_name, link: `${APP_URL}/app` }) + att.link + OPTOUT : null };
     });
     // inicia ou continua o envio (a tela chama de novo até terminar; o cron também continua)
     adminRoute('POST', '/api/admin/whatsapp/campaigns/:id/send', async (ctx) => {

@@ -57,6 +57,10 @@
       "destination": "/assinar.html"
     },
     {
+      "source": "/v/:token",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
     }

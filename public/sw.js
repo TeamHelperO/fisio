@@ -1,7 +1,7 @@
 // Service worker da Fision (PWA).
 // Guarda apenas a "casca" do aplicativo (HTML, CSS, JS e ícones) para abrir rápido e funcionar como app instalado.
 // Dados de pacientes e respostas da API NUNCA são guardados no aparelho (/api/* passa direto pela rede).
-const VERSION = 'fisio-v57';
+const VERSION = 'fisio-v58';
 const SHELL = [
   '/app', '/app.html', '/css/app.css', '/favicon.svg', '/img/fision-mark.svg', '/img/fision-logo.svg', '/fonts/inter-latin-var.woff2', '/manifest.webmanifest', '/css/bodycomp.css', '/js/bodycomp.js', '/js/pixel.js',
   '/icons/icon-192.png', '/icons/icon-512.png',
@@ -23,7 +23,7 @@ self.addEventListener('activate', (event) => {
 });
 
 // Fora do escopo do app: API (dados), área administrativa e o próprio service worker
-const bypass = (url) => url.pathname.startsWith('/api/') || url.pathname === '/admin' || url.pathname.startsWith('/admin.') || url.pathname.startsWith('/agendar') || url.pathname.startsWith('/assinar') || url.pathname.startsWith('/paciente') || url.pathname === '/js/admin.js' || url.pathname === '/sw.js';
+const bypass = (url) => url.pathname.startsWith('/api/') || url.pathname.startsWith('/v/') || url.pathname === '/admin' || url.pathname.startsWith('/admin.') || url.pathname.startsWith('/agendar') || url.pathname.startsWith('/assinar') || url.pathname.startsWith('/paciente') || url.pathname === '/js/admin.js' || url.pathname === '/sw.js';
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

@@ -3036,6 +3036,7 @@ const whatsapp = require('./whatsapp')({ route, requireRole, audit, clinicAccess
 // WhatsApp da Fision (número da plataforma): boas-vindas, agenda do dia, lembretes e campanhas com consentimento
 const onboarding = require('./onboarding')({ route, metacapi, APP_URL });
 const fisionWa = require('./platformWa')({ APP_URL, clinicAccess, sha, onboarding });
+require('./waMedia').registerPublic(route, APP_URL); // arquivos das campanhas do WhatsApp: /v/<código>
 whatsapp.setPlatformHook(fisionWa.registerWebhook({ route, checkRate, failRate }));
 fisionWa.registerClinic({ route, audit, normPhone: metacapi.normPhone });
 // lembretes de consulta: chamado a cada poucos minutos por um agendador externo (ou pelo servidor local)
@@ -3118,6 +3119,10 @@ async function handler(req, res) {
     if (out && out.__redirect) {
       res.writeHead(302, { Location: out.__redirect, 'Cache-Control': 'no-store' });
       return res.end();
+    }
+    if (out && out.__raw) {
+      res.writeHead(out.__raw.status || 200, { ...SECURITY_HEADERS, ...out.__raw.headers });
+      return res.end(out.__raw.body);
     }
     if (out && out.__image) {
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': out.mime, 'Cache-Control': out.immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300', 'Content-Length': out.__image.length });
