@@ -701,3 +701,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
 .plan-lock .card-body { align-items: center; }
 .plan-lock h2 { margin: 0; }
 .plan-lock-ic { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-50); color: var(--primary); }
+/* Configurações → Agendamento online → Página: imagens e equipe */
+.pg-imgs { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; align-items: start; }
+.pg-img { border: 1px dashed var(--border-strong, var(--border)); border-radius: 12px; overflow: hidden; background: var(--surface-2, var(--bg)); display: grid; place-items: center; margin-bottom: 8px; }
+.pg-img.banner { aspect-ratio: 3 / 1; width: 100%; }
+.pg-img.square { width: 120px; height: 120px; border-radius: 50%; }
+.pg-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-img-empty { display: grid; place-items: center; gap: 4px; color: var(--muted); text-align: center; padding: 8px; }
+.pg-pro { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.pg-pro:last-child { border-bottom: 0; padding-bottom: 0; }
+@media (max-width: 700px) { .pg-imgs { grid-template-columns: 1fr; } }

@@ -804,6 +804,15 @@ CREATE TABLE exercise_media (
   updated_at text NOT NULL DEFAULT ${NOW}
 );
 `,
+  // v11 — Página do agendamento online: banner, logo e foto/especialidade/bio de cada profissional
+  `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS specialty text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio text;
+CREATE TABLE page_images (
+  key text PRIMARY KEY, mime text NOT NULL, data text NOT NULL, version text NOT NULL,
+  updated_at text NOT NULL DEFAULT ${NOW}
+);
+`,
 ];
 
 let coreReady = null;

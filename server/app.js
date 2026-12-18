@@ -1572,11 +1572,11 @@ async function bookingSettings() {
   return { ...BOOKING_DEFAULTS, ...v, hours: { ...BOOKING_DEFAULTS.hours, ...(v.hours || {}) } };
 }
 async function bookingProfessionals(cfg) {
-  const all = await q.all("SELECT id, name, crefito FROM users WHERE active=1 AND role IN ('admin','fisio') ORDER BY name");
+  const all = await q.all("SELECT id, name, crefito, specialty, bio FROM users WHERE active=1 AND role IN ('admin','fisio') ORDER BY name");
   return cfg.professionals?.length ? all.filter((u) => cfg.professionals.includes(u.id)) : all;
 }
 // horários livres de um profissional entre duas datas (YYYY-MM-DD), no fuso da clínica
-async function freeSlots(cfg, profId, fromDate, toDate) {
+async function freeSlots(cfg, profId, fromDate, toDate, dur = cfg.slot_minutes) {
   const n = nowParts();
   const earliest = lms(`${n.date}T${n.time.slice(0, 5)}`) + cfg.min_hours * 3600e3;
   const lastDay = new Date(`${n.date}T12:00`); lastDay.setDate(lastDay.getDate() + cfg.days_ahead);
@@ -1588,8 +1588,8 @@ async function freeSlots(cfg, profId, fromDate, toDate) {
   for (let d = new Date(`${fromDate}T12:00`); ymd(d) <= toDate && ymd(d) <= limit; d.setDate(d.getDate() + 1)) {
     const day = ymd(d); const slots = [];
     for (const [ws, we] of parseWindows(cfg.hours[d.getDay()])) {
-      for (let m = ws; m + cfg.slot_minutes <= we; m += cfg.slot_minutes) {
-        const s = lms(`${day}T${fromMin(m)}`); const e = s + cfg.slot_minutes * 60e3;
+      for (let m = ws; m + dur <= we; m += cfg.slot_minutes) {
+        const s = lms(`${day}T${fromMin(m)}`); const e = s + dur * 60e3;
         if (s < earliest) continue;
         if (busy.some(([bs, be]) => bs < e && s < be)) continue;
         slots.push(fromMin(m));
@@ -1616,15 +1616,79 @@ async function bookingMail(key, to, clinic, vars, url = null) {
   catch (e) { console.error(`Agendamento online: e-mail "${key}" não enviado`, e.message); }
 }
 
+// ---------- Página do agendamento (estilo "link na bio") ----------
+// Capa (banner e logo/foto), bio, WhatsApp, Instagram, "Como chegar", serviços e a equipe com foto, especialidade e bio.
+// As imagens chegam já reduzidas pelo navegador e ficam na tabela page_images da clínica (servidas com cache longo pelo número da versão).
+const PAGE_DEFAULTS = { bio: '', whatsapp: '', instagram: '', show_map: true, show_services: true, show_prices: false };
+async function bookingPage() {
+  const raw = (await q.get("SELECT value FROM settings WHERE key='booking_page'"))?.value;
+  let v = {}; try { v = raw ? JSON.parse(raw) : {}; } catch { /* valor inválido */ }
+  return { ...PAGE_DEFAULTS, ...v };
+}
+async function bookingServices() {
+  return q.all('SELECT id, name, price, duration FROM services WHERE active=1 ORDER BY name');
+}
+// serviço escolhido na página: define a duração do horário (entre 10 min e 8 h)
+async function bookingService(id) {
+  const n = Number(id);
+  if (!id || !Number.isInteger(n)) return null;
+  const page = await bookingPage();
+  if (!page.show_services) return null;
+  const s = await q.get('SELECT id, name, duration FROM services WHERE id=? AND active=1', n);
+  if (!s) throw new HttpError(400, 'Serviço não encontrado');
+  return { ...s, duration: Math.min(480, Math.max(10, Number(s.duration) || 50)) };
+}
+const IMG_LIMITS = { banner: 900 * 1024, logo: 350 * 1024, photo: 350 * 1024 };
+const IMG_RE = /^data:(image\/(?:jpeg|webp|png));base64,([A-Za-z0-9+/]+={0,2})$/;
+function imageKind(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length > 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+// grava (ou apaga, com valor vazio) uma imagem da página. Só aceita JPEG, PNG ou WebP de verdade, até o limite do tipo.
+async function saveImage(key, dataUrl, limit) {
+  if (!dataUrl) { await q.run('DELETE FROM page_images WHERE key=?', key); return null; }
+  const m = IMG_RE.exec(String(dataUrl));
+  if (!m) throw new HttpError(400, 'Imagem inválida. Use uma foto JPG, PNG ou WebP.');
+  const buf = Buffer.from(m[2], 'base64');
+  const mime = imageKind(buf);
+  if (!mime) throw new HttpError(400, 'Imagem inválida. Use uma foto JPG, PNG ou WebP.');
+  if (buf.length > limit) throw new HttpError(400, `Imagem muito grande (máximo de ${Math.round(limit / 1024)} KB).`);
+  const version = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12);
+  await q.run(`INSERT INTO page_images(key, mime, data, version) VALUES (?,?,?,?)
+    ON CONFLICT (key) DO UPDATE SET mime=excluded.mime, data=excluded.data, version=excluded.version, updated_at=${NOW_SQL}`, key, mime, buf.toString('base64'), version);
+  return version;
+}
+async function imageVersions() {
+  return Object.fromEntries((await q.all('SELECT key, version FROM page_images')).map((r) => [r.key, r.version]));
+}
+async function imageOut(key, versioned) {
+  if (!/^(banner|logo|u\d{1,9})$/.test(String(key))) throw new HttpError(404, 'Imagem não encontrada');
+  const r = await q.get('SELECT mime, data FROM page_images WHERE key=?', key);
+  if (!r) throw new HttpError(404, 'Imagem não encontrada');
+  return { __image: Buffer.from(r.data, 'base64'), mime: r.mime, immutable: versioned };
+}
+
 // ---------- Rotas públicas (sem login) ----------
+route('GET', '/api/public/booking/:slug/img/:key', async (ctx) => {
+  const clinic = await bookingClinic(ctx.params.slug);
+  return withClinic(clinic, () => imageOut(ctx.params.key, !!ctx.query.get('v')));
+}, { public: true });
 route('GET', '/api/public/booking/:slug', async (ctx) => {
   const clinic = await bookingClinic(ctx.params.slug);
   return withClinic(clinic, async () => {
     const cfg = await bookingSettings();
     if (!cfg.enabled) throw new HttpError(404, 'O agendamento online desta clínica não está disponível no momento.');
     const s = await getSettings();
+    const page = await bookingPage(); const ver = await imageVersions();
+    const img = (k) => (ver[k] ? `/api/public/booking/${encodeURIComponent(ctx.params.slug)}/img/${k}?v=${ver[k]}` : null);
     return { clinic: s.clinic_name || clinic.name, address: s.address || null, phone: s.phone || null, intro: cfg.intro || null, slot_minutes: cfg.slot_minutes,
-      mode: cfg.mode, professionals: (await bookingProfessionals(cfg)).map((u) => ({ id: u.id, name: u.name })), today: nowParts().date };
+      mode: cfg.mode, today: nowParts().date,
+      professionals: (await bookingProfessionals(cfg)).map((u) => ({ id: u.id, name: u.name, crefito: u.crefito || null, specialty: u.specialty || null, bio: u.bio || null, photo: img(`u${u.id}`) })),
+      page: { bio: page.bio || null, whatsapp: page.whatsapp || null, instagram: page.instagram || null, map: page.show_map && s.address ? s.address : null,
+        banner: img('banner'), logo: img('logo') },
+      services: page.show_services ? (await bookingServices(page)).map((x) => ({ id: x.id, name: x.name, duration: x.duration, price: page.show_prices ? x.price : null })) : [] };
   });
 }, { public: true });
 route('GET', '/api/public/booking/:slug/slots', async (ctx) => {
@@ -1634,8 +1698,9 @@ route('GET', '/api/public/booking/:slug/slots', async (ctx) => {
     if (!cfg.enabled) throw new HttpError(404, 'O agendamento online desta clínica não está disponível no momento.');
     const prof = (await bookingProfessionals(cfg)).find((u) => u.id === Number(ctx.query.get('professional_id')));
     if (!prof) throw new HttpError(400, 'Escolha um profissional');
+    const svc = await bookingService(ctx.query.get('service_id'));
     const n = nowParts().date; const end = new Date(`${n}T12:00`); end.setDate(end.getDate() + cfg.days_ahead);
-    return { days: await freeSlots(cfg, prof.id, n, ymd(end)) };
+    return { days: await freeSlots(cfg, prof.id, n, ymd(end), svc ? svc.duration : cfg.slot_minutes), duration: svc ? svc.duration : cfg.slot_minutes };
   });
 }, { public: true });
 route('POST', '/api/public/booking/:slug', async (ctx) => {
@@ -1661,11 +1726,13 @@ route('POST', '/api/public/booking/:slug', async (ctx) => {
     // trava por profissional: dois pedidos ao mesmo tempo não pegam o mesmo horário
     await q.get('SELECT pg_advisory_xact_lock(hashtext(?))', `booking:${clinic.id}:${prof.id}`);
     const day = start.slice(0, 10);
-    const free = (await freeSlots(cfg, prof.id, day, day))[day] || [];
+    const svc = await bookingService(b.service_id);
+    const dur = svc ? svc.duration : cfg.slot_minutes;
+    const free = (await freeSlots(cfg, prof.id, day, day, dur))[day] || [];
     if (!free.includes(start.slice(11))) throw new HttpError(409, 'Este horário acabou de ser ocupado. Escolha outro, por favor.');
-    const notes = str(b.notes, 500);
+    const notes = [svc ? `Serviço: ${svc.name}` : null, str(b.notes, 500)].filter(Boolean).join(' — ') || null;
     const r = await q.run(`INSERT INTO booking_requests(professional_id, start, duration, name, phone, email, notes, consent_at, ip) VALUES (?,?,?,?,?,?,?,${NOW_SQL},?)`,
-      prof.id, start, cfg.slot_minutes, name, phone, email, notes, ctx.ip);
+      prof.id, start, dur, name, phone, email, notes, ctx.ip);
     const reqId = Number(r.lastInsertRowid);
     ctx.user = null;
     if (cfg.mode === 'automatico') {
@@ -1759,6 +1826,63 @@ route('PUT', '/api/booking/settings', async (ctx) => {
   await audit(ctx, 'alterou_agendamento_online', 'settings', null, null, { ligado: cfg.enabled, modo: cfg.mode });
   return { ok: true };
 });
+// página do agendamento: capa, bio, links e serviços (administrador)
+const pageView = async () => {
+  const page = await bookingPage(); const ver = await imageVersions();
+  const img = (k) => (ver[k] ? `/api/booking/img/${k}?v=${ver[k]}` : null);
+  const pros = await q.all("SELECT id, name, crefito, specialty, bio FROM users WHERE active=1 AND role IN ('admin','fisio') ORDER BY name");
+  return { ...page, banner: img('banner'), logo: img('logo'), services: await bookingServices(),
+    professionals: pros.map((u) => ({ ...u, specialty: u.specialty || '', bio: u.bio || '', photo: img(`u${u.id}`) })) };
+};
+route('GET', '/api/booking/page', async (ctx) => { requireRole(ctx.user, ['admin']); return pageView(); });
+route('PUT', '/api/booking/page', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  const b = ctx.body;
+  const wa = String(b.whatsapp || '').replace(/\D/g, '');
+  if (wa && (wa.length < 10 || wa.length > 15)) throw new HttpError(400, 'WhatsApp da página: informe o número com DDD');
+  const ig = String(b.instagram || '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  if (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) throw new HttpError(400, 'Instagram: informe só o usuário, por exemplo @suaclinica');
+  const page = { bio: str(b.bio, 500) || '', whatsapp: wa, instagram: ig, show_map: !!b.show_map, show_services: !!b.show_services, show_prices: !!b.show_prices };
+  await setSetting('booking_page', JSON.stringify(page));
+  await audit(ctx, 'alterou_pagina_agendamento', 'settings', null, null, { servicos: page.show_services, precos: page.show_prices });
+  return pageView();
+});
+route('PUT', '/api/booking/page/image/:key', async (ctx) => {
+  requireRole(ctx.user, ['admin']);
+  const key = ctx.params.key;
+  if (!['banner', 'logo'].includes(key)) throw new HttpError(404, 'Imagem não encontrada');
+  await saveImage(key, ctx.body.data, IMG_LIMITS[key]);
+  await audit(ctx, ctx.body.data ? 'trocou_imagem_pagina' : 'removeu_imagem_pagina', 'settings', null, null, { imagem: key });
+  return pageView();
+});
+// foto, especialidade e bio de um profissional na página (o próprio profissional ou o administrador)
+async function proForProfile(ctx, id) {
+  const uid = id === 'me' ? ctx.user.id : Number(id);
+  if (ctx.user.role !== 'admin' && uid !== ctx.user.id) throw new HttpError(403, 'Você só pode alterar a sua própria apresentação.');
+  const u = await q.get("SELECT id, name, crefito, specialty, bio FROM users WHERE id=? AND active=1 AND role IN ('admin','fisio')", uid);
+  if (!u) throw new HttpError(404, 'Profissional não encontrado');
+  return u;
+}
+const profileView = async (u) => {
+  const ver = (await q.get('SELECT version FROM page_images WHERE key=?', `u${u.id}`))?.version;
+  const fresh = await q.get('SELECT id, name, crefito, specialty, bio FROM users WHERE id=?', u.id);
+  return { id: fresh.id, name: fresh.name, crefito: fresh.crefito || '', specialty: fresh.specialty || '', bio: fresh.bio || '', photo: ver ? `/api/booking/img/u${u.id}?v=${ver}` : null };
+};
+route('GET', '/api/booking/profile/:id', async (ctx) => profileView(await proForProfile(ctx, ctx.params.id)));
+route('PUT', '/api/booking/profile/:id', async (ctx) => {
+  const u = await proForProfile(ctx, ctx.params.id);
+  await q.run('UPDATE users SET specialty=?, bio=? WHERE id=?', str(ctx.body.specialty, 80) || null, str(ctx.body.bio, 400) || null, u.id);
+  await audit(ctx, 'alterou_apresentacao_profissional', 'user', u.id);
+  return profileView(u);
+});
+route('PUT', '/api/booking/profile/:id/photo', async (ctx) => {
+  const u = await proForProfile(ctx, ctx.params.id);
+  await saveImage(`u${u.id}`, ctx.body.data, IMG_LIMITS.photo);
+  await audit(ctx, ctx.body.data ? 'trocou_foto_profissional' : 'removeu_foto_profissional', 'user', u.id);
+  return profileView(u);
+});
+route('GET', '/api/booking/img/:key', async (ctx) => imageOut(ctx.params.key, !!ctx.query.get('v')));
+
 route('GET', '/api/booking/requests', async (ctx) => {
   const st = oneOf(ctx.query.get('status') || 'pendente', ['pendente', 'aceito', 'recusado', 'todos'], 'Situação', 'pendente');
   return q.all(`SELECT r.*, u.name professional_name FROM booking_requests r LEFT JOIN users u ON u.id=r.professional_id
@@ -2994,6 +3118,10 @@ async function handler(req, res) {
     if (out && out.__redirect) {
       res.writeHead(302, { Location: out.__redirect, 'Cache-Control': 'no-store' });
       return res.end();
+    }
+    if (out && out.__image) {
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': out.mime, 'Cache-Control': out.immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300', 'Content-Length': out.__image.length });
+      return res.end(out.__image);
     }
     if (out && out.__html) {
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

@@ -27,6 +27,51 @@ body.booking-page { background: var(--bg); min-height: 100vh; }
 .bk-done .bk-logo { margin: 0 auto 14px; width: 56px; height: 56px; border-radius: 50%; }
 .bk-foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 18px; }
 .bk-foot a { color: var(--muted); }
+/* Página do agendamento estilo "link na bio": capa, apresentação, serviços e equipe */
+.bk-hero { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 16px; }
+.bk-banner { aspect-ratio: 3 / 1; background: linear-gradient(135deg, #0C4137, #06302a 55%, #0a5a4a); }
+.bk-banner.empty { aspect-ratio: 5 / 1; }
+.bk-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bk-hero-body { padding: 0 20px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bk-avatar { border-radius: 50%; overflow: hidden; background: var(--brand-deep, #0C4137); color: var(--brand, #06D6A0); display: grid; place-items: center; font-weight: 800; flex: none; }
+.bk-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bk-hero-avatar { width: 104px; height: 104px; margin-top: -52px; border: 4px solid var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 32px; }
+.bk-hero h1 { font-size: 23px; margin: 6px 0 0; letter-spacing: -.02em; }
+.bk-spec { margin: 0; color: var(--primary-text, var(--primary)); font-weight: 650; font-size: 14px; }
+.bk-bio { margin: 4px 0 0; color: var(--text-2, var(--text)); font-size: 14.5px; line-height: 1.55; white-space: pre-line; max-width: 560px; }
+.bk-addr { margin: 2px 0 0; color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+.bk-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; width: 100%; }
+.bk-cta { flex: 1 1 100%; justify-content: center; padding: 12px; font-size: 15px; }
+.bk-link { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 14px; text-decoration: none; flex: 1 1 0; justify-content: center; min-width: 120px; }
+.bk-link:hover { border-color: var(--primary); }
+.bk-section { margin: 0 0 16px; }
+.bk-section > h2, .bk-agenda-title { font-size: 17px; margin: 0 0 10px; }
+.bk-svc-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
+.bk-svc-card { flex: 0 0 210px; scroll-snap-align: start; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); }
+.bk-svc-card b, .bk-svc b { font-size: 14.5px; line-height: 1.3; }
+.bk-svc-card small, .bk-svc small { color: var(--muted); display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.bk-price { font-weight: 700; color: var(--primary-text, var(--primary)); font-size: 14px; }
+.bk-svc-go { margin-top: auto; align-self: flex-start; border: 0; background: none; color: var(--primary-text, var(--primary)); font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; padding: 4px 0 0; }
+.bk-svcs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.bk-svc { flex: 0 0 auto; min-width: 150px; max-width: 220px; scroll-snap-align: start; text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 10px 12px; cursor: pointer; font: inherit; color: var(--text); display: flex; flex-direction: column; gap: 3px; }
+.bk-svc:hover { border-color: var(--primary); }
+.bk-svc.on { border-color: var(--primary); background: var(--primary-50); box-shadow: 0 0 0 2px var(--primary-100) inset; }
+.bk-opt { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.bk-team { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.bk-pro { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; box-shadow: var(--shadow); }
+.bk-pro h3 { font-size: 15.5px; margin: 8px 0 0; }
+.bk-pro-avatar { width: 84px; height: 84px; font-size: 26px; }
+.bk-cref { color: var(--muted); font-size: 12px; }
+.bk-pro-bio { margin: 4px 0 6px; font-size: 13.5px; color: var(--text-2, var(--text)); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.bk-pro .btn { margin-top: auto; }
+.bk-pro-solo { flex-direction: row; text-align: left; align-items: flex-start; gap: 14px; }
+.bk-pro-solo h3 { margin: 0; }
+.bk-pro-solo .bk-pro-bio { -webkit-line-clamp: unset; display: block; }
+.bk-chip-pro { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; }
+.bk-chip-avatar { width: 30px; height: 30px; font-size: 12px; }
+.bk-intro { font-size: 14px; white-space: pre-line; }
+.bk-agenda { scroll-margin-top: 12px; }
+@media (max-width: 480px) { .bk-team { grid-template-columns: 1fr 1fr; gap: 8px; } .bk-pro { padding: 14px 8px; } .bk-pro-avatar { width: 68px; height: 68px; } .bk-hero-avatar { width: 92px; height: 92px; margin-top: -46px; } }
 /* Página pública de assinatura */
 .sig-doc h2 { font-size: 16px; margin-bottom: 14px; }
 .sig-sec { margin-bottom: 12px; font-size: 14px; }

@@ -8,6 +8,7 @@ import { whatsappTab } from './whatsapp.js';
 import { affiliateTab } from './affiliate.js';
 import { phoneField } from '../phone.js';
 import { offerLabel } from './suggestions.js';
+import { pickImage } from '../imagePick.js';
 import { featureForRoute, hasFeature, lockedCard } from './planlock.js';
 
 
@@ -102,6 +103,10 @@ async function seguranca(body) {
     h('label', { class: 'terms-check', style: { color: 'var(--text)', fontSize: '14px' } }, waMk, h('span', null, 'Receber novidades, lembretes e ofertas da Fision pelo WhatsApp. ', h('small', null, 'Para sair a qualquer momento, desmarque aqui ou responda SAIR.'))),
     wa.available ? null : h('small', { class: 'help' }, 'O WhatsApp da Fision ainda está sendo ativado. Suas escolhas ficam salvas e passam a valer assim que ele estiver no ar.'),
     h('div', null, waSave)));
+  // foto, especialidade e mini bio na página do agendamento online (administradores e fisioterapeutas)
+  const proMe = ['admin', 'fisio'].includes(state.user?.role) && hasFeature('agendamento') ? await get('/booking/profile/me').catch(() => null) : null;
+  const proCard = proMe ? h('div', { class: 'card', style: { marginBottom: '16px' } }, h('div', { class: 'card-head' }, h('h2', null, 'Sua apresentação no agendamento online'),
+    h('small', null, 'Aparece para os pacientes na página de agendamento da clínica')), h('div', { class: 'card-body' }, proProfileEditor(proMe, { compact: true }))) : null;
   const mkBox = h('input', { type: 'checkbox', checked: mk.opt_in, onchange: async () => {
     try { await put('/me/marketing', { opt_in: mkBox.checked }); toast(mkBox.checked ? 'Você vai receber as novidades por e-mail' : 'Você não vai mais receber e-mails de novidades'); }
     catch (e) { mkBox.checked = !mkBox.checked; toast(e.message, 'error'); }
@@ -111,6 +116,7 @@ async function seguranca(body) {
     { key: 'password', label: 'Nova senha', type: 'password', required: true, autocomplete: 'new-password', help: 'Mínimo 8 caracteres, com letras e números.' },
     { key: 'password2', label: 'Confirmar nova senha', type: 'password', required: true, autocomplete: 'new-password' },
   ], {}, { cols: 1 });
+  if (proCard) body.append(proCard);
   body.append(h('div', { class: 'grid g2' },
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Alterar senha')), h('div', { class: 'card-body stack' }, form,
       h('button', { class: 'btn primary', onclick: async () => {
@@ -373,6 +379,7 @@ async function agendamentoOnline(body) {
       toast('Agendamento online salvo'); refresh();
     } catch (e) { toast(e.message, 'error'); }
   };
+  const page = await get('/booking/page').catch(() => null);
   body.append(h('div', { class: 'stack' },
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Agendamento online')), h('div', { class: 'card-body stack' },
       h('label', { class: 'switch-row', style: { fontSize: '15px' } }, enabled, h('b', null, 'Ligar a página de agendamento online')),
@@ -390,5 +397,83 @@ async function agendamentoOnline(body) {
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Dias e horários de atendimento'), h('small', null, 'Ex.: 08:00-12:00, 13:00-18:00 · deixe em branco nos dias fechados')),
       h('div', { class: 'card-body stack', style: { gap: '8px' } }, hours.map((x) => h('div', { class: 'row', style: { flexWrap: 'nowrap' } }, h('b', { style: { width: '90px', flex: 'none' } }, WD[x.d]), x.input))),
       h('div', { class: 'card-body', style: { paddingTop: 0 } }, h('small', { class: 'help' }, 'Horários já ocupados na agenda (e pedidos aguardando resposta) nunca aparecem como livres.'))),
-    h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn primary', onclick: save }, icon('check', 16), 'Salvar'))));
+    h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn primary', onclick: save }, icon('check', 16), 'Salvar')),
+    page ? pageCards(page, cfg) : null));
+}
+
+// ---------- Página do agendamento (estilo "link na bio") ----------
+// Capa, logo/foto, bio, WhatsApp, Instagram, "Como chegar", serviços e a equipe com foto, especialidade e bio.
+function imageSlot({ src, shape, label, help, onPick, onRemove }) {
+  const box = h('div', { class: `pg-img ${shape}` });
+  const draw = (url) => box.replaceChildren(url ? h('img', { src: url, alt: label }) : h('div', { class: 'pg-img-empty' }, icon('image', 22), h('small', null, 'Sem imagem')));
+  draw(src);
+  const pick = h('button', { class: 'btn sm', type: 'button' }, icon('image', 15), src ? 'Trocar' : 'Escolher imagem');
+  const rm = h('button', { class: 'btn sm ghost', type: 'button', hidden: !src }, 'Remover');
+  pick.onclick = async () => {
+    let data;
+    try { data = await pickImage(shape === 'banner' ? 'banner' : 'square'); } catch (e) { return toast(e.message, 'error'); }
+    if (!data) return;
+    pick.disabled = true;
+    try { const url = await onPick(data); draw(url); pick.lastChild.textContent = 'Trocar'; rm.hidden = !url; toast('Imagem salva'); } catch (e) { toast(e.message, 'error'); }
+    pick.disabled = false;
+  };
+  rm.onclick = async () => {
+    if (!(await confirmDialog(`Remover ${label.toLowerCase()}?`, { okLabel: 'Remover' }))) return;
+    try { await onRemove(); draw(null); rm.hidden = true; pick.lastChild.textContent = 'Escolher imagem'; toast('Imagem removida'); } catch (e) { toast(e.message, 'error'); }
+  };
+  return h('div', { class: 'field' }, h('span', null, label), box, h('div', { class: 'row', style: { gap: '8px' } }, pick, rm), help ? h('small', { class: 'help' }, help) : null);
+}
+
+// foto, especialidade e mini bio de um profissional (usado aqui e em "Minha conta")
+export function proProfileEditor(p, { compact = false } = {}) {
+  const spec = h('input', { class: 'input', value: p.specialty || '', maxLength: 80, placeholder: 'Ex.: Fisioterapia ortopédica e esportiva' });
+  const bio = h('textarea', { class: 'input', rows: 3, maxLength: 400, placeholder: 'Ex.: Atendo dores na coluna e reabilitação pós-cirúrgica há 8 anos.' }); bio.value = p.bio || '';
+  const btn = h('button', { class: 'btn primary sm', type: 'button' }, icon('check', 15), 'Salvar');
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { await put(`/booking/profile/${p.id}`, { specialty: spec.value, bio: bio.value }); toast(`Apresentação de ${p.name} salva`); } catch (e) { toast(e.message, 'error'); }
+    btn.disabled = false;
+  };
+  const photo = imageSlot({ src: p.photo, shape: 'square', label: 'Foto', help: compact ? null : 'Foto de rosto, de frente, com boa luz.',
+    onPick: async (data) => (await put(`/booking/profile/${p.id}/photo`, { data })).photo,
+    onRemove: () => put(`/booking/profile/${p.id}/photo`, { data: '' }) });
+  return h('div', { class: 'pg-pro' }, photo, h('div', { class: 'stack', style: { flex: 1, minWidth: '220px', gap: '10px' } },
+    compact ? null : h('b', null, p.name, p.crefito ? h('small', { class: 'muted' }, ` · CREFITO ${p.crefito}`) : null),
+    h('label', { class: 'field' }, h('span', null, 'Especialidade'), spec),
+    h('label', { class: 'field' }, h('span', null, 'Mini bio'), bio),
+    h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, btn)));
+}
+
+function pageCards(page, cfg) {
+  const bio = h('textarea', { class: 'input', rows: 3, maxLength: 500, placeholder: 'Ex.: Fisioterapia ortopédica, pilates e RPG no centro de Campinas. Atendimento humanizado, com hora marcada.' }); bio.value = page.bio || '';
+  const wa = phoneField({ value: page.whatsapp ? `+${page.whatsapp}` : '' });
+  const ig = h('input', { class: 'input', value: page.instagram ? `@${page.instagram}` : '', maxLength: 60, placeholder: '@suaclinica' });
+  const chk = (v) => h('input', { type: 'checkbox', checked: !!v });
+  const map = chk(page.show_map); const svc = chk(page.show_services); const price = chk(page.show_prices);
+  const savePage = async () => {
+    if (wa.value() && !wa.valid()) { wa.focus(); return toast('Confira o WhatsApp: número incompleto', 'error'); }
+    try { await put('/booking/page', { bio: bio.value, whatsapp: wa.value(), instagram: ig.value, show_map: map.checked, show_services: svc.checked, show_prices: price.checked }); toast('Página salva'); }
+    catch (e) { toast(e.message, 'error'); }
+  };
+  const img = (key, shape, label, help) => imageSlot({ src: page[key], shape, label, help,
+    onPick: async (data) => (await put(`/booking/page/image/${key}`, { data }))[key],
+    onRemove: () => put(`/booking/page/image/${key}`, { data: '' }) });
+  const shown = cfg.professionals?.length ? page.professionals.filter((p) => cfg.professionals.includes(p.id)) : page.professionals;
+  return h('div', { class: 'stack' },
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Página do agendamento'),
+      h('a', { class: 'btn sm', href: cfg.url, target: '_blank', rel: 'noopener' }, icon('eye', 15), 'Ver como o paciente vê')),
+    h('div', { class: 'card-body stack' },
+      h('p', { class: 'muted', style: { margin: 0 } }, 'Seu link vira uma página da clínica: capa, apresentação, serviços, equipe e os horários livres. Ótima para o link da bio do Instagram.'),
+      h('div', { class: 'pg-imgs' }, img('banner', 'banner', 'Capa (banner)', 'Imagem larga do topo da página (formato 3:1, por exemplo 1500 × 500).'),
+        img('logo', 'square', 'Logo ou foto principal', 'Aparece em círculo sobre a capa.')),
+      h('label', { class: 'field' }, h('span', null, 'Apresentação (bio)'), bio, h('small', { class: 'help' }, 'Até 500 caracteres. Aparece logo abaixo do nome.')),
+      h('div', { class: 'grid g2' },
+        h('label', { class: 'field' }, h('span', null, 'WhatsApp (botão na página)'), wa.el),
+        h('label', { class: 'field' }, h('span', null, 'Instagram'), ig)),
+      h('label', { class: 'switch-row' }, map, h('span', null, 'Mostrar o botão "Como chegar" (usa o endereço da clínica em Profissional e clínica)')),
+      h('label', { class: 'switch-row' }, svc, h('span', null, 'Mostrar os serviços (os "Valores por atendimento" de Financeiro → Valores e pacotes). O paciente escolhe e a agenda usa a duração do serviço.')),
+      h('label', { class: 'switch-row' }, price, h('span', null, 'Mostrar o preço dos serviços')),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn primary', type: 'button', onclick: savePage }, icon('check', 16), 'Salvar página')))),
+    h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Equipe na página'), h('small', null, 'Foto, especialidade e mini bio de cada profissional')),
+      h('div', { class: 'card-body stack' }, shown.length ? shown.map((p) => proProfileEditor(p)) : h('p', { class: 'muted' }, 'Nenhum profissional marcado para aparecer na página.'))));
 }
