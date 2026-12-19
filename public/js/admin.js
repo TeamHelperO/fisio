@@ -495,10 +495,25 @@ async function whatsapp(view) {
   let att = null;
   const attBox = h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', flexWrap: 'wrap' } });
   const attMode = h('select', { class: 'input', style: { maxWidth: '520px' } },
-    h('option', { value: 'link' }, 'Como link para assistir (funciona com o servidor atual)'),
-    h('option', { value: 'arquivo' }, 'Como vídeo/arquivo dentro do WhatsApp (o servidor precisa liberar /message/sendMedia)'));
-  const attModeRow = h('label', { class: 'field', hidden: true }, h('span', null, 'Como enviar o anexo'), attMode,
-    h('small', { class: 'help' }, 'Como link, a mensagem termina com "▶️ Assista: <endereço>", que abre o vídeo numa página da Fision. Como arquivo, o vídeo chega direto na conversa.'));
+    h('option', { value: 'arquivo' }, 'Como arquivo: o vídeo chega direto na conversa'),
+    h('option', { value: 'link' }, 'Como link: a mensagem leva um link que abre o vídeo'));
+  // o servidor na frente da Evolution libera o envio de arquivos? (consultado uma vez, ao escolher "arquivo")
+  const mediaNote = h('div');
+  let mediaOk; // undefined: ainda não consultado
+  const checkMedia = async () => {
+    if (attMode.value !== 'arquivo') return mediaNote.replaceChildren();
+    if (mediaOk === undefined) {
+      mediaNote.replaceChildren(h('small', { class: 'help' }, 'Verificando se o servidor do WhatsApp libera o envio de arquivos…'));
+      try { mediaOk = (await get(A('/whatsapp/media-support'))).supported; } catch { mediaOk = null; }
+    }
+    if (attMode.value !== 'arquivo') return mediaNote.replaceChildren();
+    mediaNote.replaceChildren(mediaOk === true ? h('div', { class: 'notice info' }, icon('check'), h('div', null, 'O servidor do WhatsApp libera o envio de arquivos. O vídeo vai direto na conversa.'))
+      : mediaOk === false ? h('div', { class: 'notice' }, icon('alert'), h('div', null, h('b', null, 'O servidor do WhatsApp ainda bloqueia o envio de arquivos. '),
+        'Enquanto a rota POST /message/sendMedia não for liberada no servidor que fica na frente da Evolution, a campanha com arquivo pausa sem enviar para ninguém. Libere a rota no servidor ou escolha "Como link".'))
+        : h('div', { class: 'notice' }, icon('alert'), h('div', null, 'Não deu para confirmar se o servidor do WhatsApp libera o envio de arquivos. Confira se o WhatsApp da Fision está conectado.')));
+  };
+  attMode.onchange = checkMedia;
+  const attModeRow = h('label', { class: 'field', hidden: true }, h('span', null, 'Como enviar o anexo'), attMode, mediaNote);
   const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
   const drawAtt = (progress) => {
     attModeRow.hidden = !att;
@@ -528,7 +543,7 @@ async function whatsapp(view) {
         }
         att = await post(A(`/whatsapp/media/${st.id}/finish`));
         mediaName[att.id] = att.name;
-        toast('Arquivo anexado'); drawAtt();
+        toast('Arquivo anexado'); drawAtt(); checkMedia();
       } catch (e) { toast(e.message, 'error'); att = null; drawAtt(); }
     };
     input.click();

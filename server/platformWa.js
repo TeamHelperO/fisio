@@ -448,6 +448,11 @@ module.exports = function platformWa({ APP_URL, clinicAccess, sha, onboarding })
   const hookBase = () => `${APP_URL}/api/whatsapp/webhook/0/`;
   function registerAdmin({ adminRoute, log }) {
     waMedia.registerAdmin(adminRoute, log); // arquivos das campanhas (vídeo, imagem ou PDF)
+    adminRoute('GET', '/api/admin/whatsapp/media-support', async () => {
+      const a = await account();
+      if (!a?.instance) return { supported: null, reason: 'Conecte o WhatsApp da Fision primeiro.' };
+      return { supported: await evo.mediaSupported(a.instance) };
+    });
     const view = async () => {
       let a = await account();
       // situação real na Evolution (a conexão pode cair sem aviso; o banco guardava o último estado conhecido)

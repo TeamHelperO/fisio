@@ -144,6 +144,12 @@ module.exports = {
     const r = await call('POST', `/message/sendMedia/${enc(name)}`, { number, mediatype, mimetype, fileName, caption, media }, { timeoutMs, quiet: true });
     return { jid: r.key?.remoteJid || null, id: r.key?.id || null };
   },
+  // o servidor libera o envio de arquivos? true: a rota existe (corpo vazio é recusado por validação, nada é enviado);
+  // false: o servidor responde 404 (rota bloqueada); null: não deu para saber (sem conexão, chave recusada…)
+  async mediaSupported(name) {
+    try { await call('POST', `/message/sendMedia/${enc(name)}`, {}, { quiet: true, timeoutMs: 10000 }); return true; }
+    catch (e) { if (e.upstream === 404) return false; if ([400, 422].includes(e.upstream)) return true; return null; }
+  },
   // envia texto; devolve o "jid" de destino informado pelo WhatsApp (usado para reconhecer a resposta)
   async sendText(name, number, text, { timeoutMs } = {}) {
     const r = await call('POST', `/message/sendText/${enc(name)}`, { number, text }, timeoutMs ? { timeoutMs } : {});
